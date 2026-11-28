@@ -324,7 +324,11 @@ const brandsList=()=>CAT?CAT.brands:[];
 const findBrand=id=>brandsList().find(b=>b.id===id);
 function denom(id){for(const b of brandsList())for(const d of b.denoms)if(d.id===id)return Object.assign({brand:b},d)}
 function fixCart(){cart=cart.filter(l=>{const d=denom(l.d);return d&&d.ok&&l.q>0&&(!l.l||(d.label===l.l&&d.brand.id===l.b))}).map(l=>({d:l.d,q:Math.min(20,l.q),b:l.b,l:l.l}));saveCart()}
-async function loadCat(){try{CAT=await rpc("get_catalog");FRESH=true;CATERR=false;lsSet("cat",CAT);fixCart()}catch(e){CATERR=!CAT}}
+let DISC=lsGet("disc",{});
+async function loadCat(){
+  const dp=rpc("get_disc").then(x=>{DISC=x?(typeof x==="string"?JSON.parse(x):x):{};lsSet("disc",DISC)}).catch(()=>{});
+  try{CAT=await rpc("get_catalog");await dp;FRESH=true;CATERR=false;lsSet("cat",CAT);fixCart()}catch(e){CATERR=!CAT}}
+const priceH=d=>{const o=DISC&&DISC[d.id];return o&&o.d===d.price&&o.o>o.d?`<s class="mut" style="font-weight:400">${fmt(o.o)}</s> ${fmt(d.price)}`:fmt(d.price)};
 let CATT=0;
 function startCat(){if(CATP||Date.now()-CATT<15000)return;CATT=Date.now();CATP=loadCat().then(()=>{CATP=null;if(!FRESH&&!CATERR)return;const h=route();if(h==="home"||h.startsWith("b-")||h==="cart")render();else nav()})}
 const total=()=>cart.reduce((s,l)=>{const d=denom(l.d);return s+(d?d.price*l.q:0)},0);
@@ -410,7 +414,7 @@ function setQ(v){q=v;applyF()}
 function applyF(){let n=0;document.querySelectorAll(".tile").forEach(t=>{const ok=(filter==="all"||t.dataset.t===filter)&&t.dataset.n.includes(nrm(q));t.style.display=ok?"":"none";if(ok)n++});const e=$("nores");if(e)e.style.display=n?"none":""}
 function brandPage(id){
   if(!CAT)return noCat();const b=findBrand(id);if(!b)return home();
-  return hdr(esc(b.name),"home")+art(b,1)+(b.note?`<div class="note" style="margin-top:12px">${esc(b.note)}</div>`:"")+`<p class="mut" style="margin:12px 0">اختر الفئة التي تريدها.</p>`+b.denoms.map(d=>`<div class="row"><div><b>${esc(d.label)}</b><div class="price">${fmt(d.price)}</div>${inCartTxt(d.id)}</div>${d.ok?`<button class="btn sm" onclick="add(${d.id})">أضف للسلة</button>`:'<span class="mut">غير متوفر حالياً</span>'}</div>`).join("")}
+  return hdr(esc(b.name),"home")+art(b,1)+(b.note?`<div class="note" style="margin-top:12px">${esc(b.note)}</div>`:"")+`<p class="mut" style="margin:12px 0">اختر الفئة التي تريدها.</p>`+b.denoms.map(d=>`<div class="row"><div><b>${esc(d.label)}</b><div class="price">${priceH(d)}</div>${inCartTxt(d.id)}</div>${d.ok?`<button class="btn sm" onclick="add(${d.id})">أضف للسلة</button>`:'<span class="mut">غير متوفر حالياً</span>'}</div>`).join("")}
 const inCartTxt=id=>{const l=cart.find(x=>x.d===id);return l?`<div class="mut">في السلة: ${l.q}</div>`:""};
 function add(id){const d=denom(id);if(!d||!d.ok)return toast("غير متوفر حالياً");const l=cart.find(x=>x.d===id);l?l.q=Math.min(20,l.q+1):cart.push({d:id,q:1,b:d.brand.id,l:d.label});saveCart();toast("أضيف إلى السلة");if(route().startsWith("b-")){const y=scrollY;render();scrollTo(0,y)}else nav()}
 function chg(id,k){const l=cart.find(x=>x.d===id);if(!l)return;l.q=Math.min(20,l.q+k);if(l.q<1)cart=cart.filter(x=>x!==l);saveCart();render()}
@@ -524,7 +528,7 @@ async function adminLoad(){
 async function loadAdminData(){
   const A=p=>api(p,{admin:true});
   const [orders,denoms,pay,cfg,brands]=await Promise.all([
-    A("/rest/v1/orders?select=id,contact,pay_method,txn,items,total,status,delivered,created_at&order=created_at.desc&limit=100"),
+    A("/rest/v1/orders?select=id,contact,pay_method,txn,items,total,status,delivered,created_at,promo,discount&order=created_at.desc&limit=100"),
     A("/rest/v1/denoms?select=id,label,price,available,sort,brand_id&order=brand_id.asc,sort.asc,id.asc"),
     A("/rest/v1/pay_methods?select=*&order=sort.asc,id.asc"),
     A("/rest/v1/config?select=key,value"),
@@ -533,7 +537,7 @@ async function loadAdminData(){
   const fresh=orders.filter(o=>!SEEN.has(o.id)&&o.status==="processing");orders.forEach(o=>SEEN.add(o.id));
   if(!AFIRST&&fresh.length)notifyNew(fresh);AFIRST=false}
 async function pollOrders(){
-  const orders=await api("/rest/v1/orders?select=id,contact,pay_method,txn,items,total,status,delivered,created_at&order=created_at.desc&limit=100",{admin:true});
+  const orders=await api("/rest/v1/orders?select=id,contact,pay_method,txn,items,total,status,delivered,created_at,promo,discount&order=created_at.desc&limit=100",{admin:true});
   AD.orders=orders;const fresh=orders.filter(o=>!SEEN.has(o.id)&&o.status==="processing");orders.forEach(o=>SEEN.add(o.id));
   if(!AFIRST&&fresh.length)notifyNew(fresh);AFIRST=false}
 function notifyNew(list){
@@ -554,7 +558,7 @@ function aoCard(o){
   const phone=/^07\d{9}$/.test(o.contact),link=phone?`<a href="https://wa.me/964${o.contact.slice(1)}" target="_blank" rel="noopener noreferrer">${esc(o.contact)}</a>`:esc(o.contact);
   const dup=AD.orders.filter(x=>x.id!==o.id&&!balInfo(x).bal&&String(balInfo(x).sender).toLowerCase()===String(balInfo(o).sender).toLowerCase()).map(x=>x.id);
   return `<div class="card"><div style="display:flex;justify-content:space-between"><b>${esc(o.id)}</b><span class="st ${o.status==="delivered"?"done":o.status==="cancelled"?"cancel":""}">${ST[o.status]||""}</span></div>
-<p class="mut">${esc(new Date(o.created_at).toLocaleString("en-GB"))}</p><p>${o.items.map(x=>esc(x.n)+" ×"+x.q).join("، ")}</p><p class="price">${fmt(balInfo(o).bal?payAmt(o.total,"رصيد"):o.total)}${balInfo(o).bal?` <span class="mut">(السعر الأساسي ${fmt(o.total)})</span>`:""}</p>
+<p class="mut">${esc(new Date(o.created_at).toLocaleString("en-GB"))}</p><p>${o.items.map(x=>esc(x.n)+" ×"+x.q).join("، ")}</p><p class="price">${fmt(balInfo(o).bal?payAmt(o.total,"رصيد"):o.total)}${balInfo(o).bal?` <span class="mut">(السعر الأساسي ${fmt(o.total)})</span>`:""}</p>${o.promo?`<p class="mut">🏷️ كود الخصم: <b dir="ltr">${esc(o.promo)}</b> (خصم ${fmt(o.discount)})</p>`:""}
 <div class="note">الزبون: ${link}<br>الدفع: ${esc(balInfo(o).name)}<br>${balInfo(o).bal?"أُرسل الرصيد من الرقم":"رقم العملية"}: <b dir="ltr">${esc(balInfo(o).sender)}</b>${balInfo(o).gid?`<br>🎮 آيدي اللعبة: <b dir="ltr">${esc(balInfo(o).gid)}</b>`:""}<br><button class="btn alt sm" style="margin-top:6px" onclick="viewReceipt(${jq(o.id)})">🖼 عرض صورة الإيصال</button>${dup.length&&!balInfo(o).bal?`<br><b style="color:var(--bad)">⚠️ رقم العملية مكرر مع الطلب: ${esc(dup.join("، "))}</b>`:""}</div>
 ${o.status==="processing"?`<button class="btn" onclick="confirmOrder(${jq(o.id)})">تأكيد الدفع وتسليم الكود</button>${NEEDMAN[o.id]?`<p class="mut" style="margin:8px 0">لا يوجد مخزون كافٍ. اكتب الأكواد (كود بكل سطر):</p><textarea id="mn-${esc(o.id)}" rows="3" dir="ltr"></textarea><button class="btn" onclick="manualDeliver(${jq(o.id)})">تسليم بكود يدوي</button>`:""}<button class="btn alt" style="margin-top:8px" onclick="cancelOrder(${jq(o.id)})">رفض الطلب</button>`:""}
 ${o.status==="delivered"&&o.delivered?`<p class="mut">الأكواد المُسلّمة: ${o.delivered.map(c=>esc(c.code)).join("، ")}</p>`:""}</div>`}
