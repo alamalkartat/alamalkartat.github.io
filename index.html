@@ -328,6 +328,18 @@ async function loadCat(){try{CAT=await rpc("get_catalog");FRESH=true;CATERR=fals
 let CATT=0;
 function startCat(){if(CATP||Date.now()-CATT<15000)return;CATT=Date.now();CATP=loadCat().then(()=>{CATP=null;if(!FRESH&&!CATERR)return;const h=route();if(h==="home"||h.startsWith("b-")||h==="cart")render();else nav()})}
 const total=()=>cart.reduce((s,l)=>{const d=denom(l.d);return s+(d?d.price*l.q:0)},0);
+/* ---------- كود الخصم ---------- */
+let PROMO=null;
+const promoNew=t=>{if(!PROMO||!(t>0))return t;const n=PROMO.percent?Math.round(t*(100-PROMO.percent)/100/250)*250:t-PROMO.amount;return Math.min(t,Math.max(250,n))};
+const ctotal=()=>promoNew(total());
+const pstTxt=()=>PROMO?"✅ تم تطبيق الكود "+PROMO.code+" — خصم "+fmt(total()-ctotal()):"";
+function pstUpd(){const e=$("pst");if(e)e.textContent=pstTxt()}
+async function applyPromo(){
+  const c=ar2en($("pc").value).toUpperCase().replace(/[^A-Z0-9]/g,"");
+  if(!c){PROMO=null;pn();return toast("تم إلغاء كود الخصم")}
+  try{const r=await rpc("check_promo",{p_code:c});if(!r||!r.ok)throw new Error("bad_promo");
+    PROMO={code:r.code||c,percent:+r.percent||0,amount:+r.amount||0};pn();toast("تم تطبيق كود الخصم ✅")}
+  catch(e){PROMO=null;pn();toast(errMsg(e))}}
 const count=()=>cart.reduce((s,l)=>s+l.q,0);
 const SUP=()=>((CAT&&CAT.config&&CAT.config.sup)||"").split(",").map(s=>s.trim()).filter(Boolean);
 const CFGV=(k,d)=>{const v=CAT&&CAT.config&&CAT.config[k];return v===undefined||v===""?d:v};
@@ -369,6 +381,9 @@ const errMsg=e=>{const m=String((e&&e.message)||"");
   if(/bad_pay/.test(m))return "وسيلة الدفع غير متاحة";
   if(/bad_items/.test(m)){loadCat();return "بعض الفئات تغيّرت أو لم تعد متوفرة، حدّث الصفحة"}
   if(/too_many/.test(m))return "طلبات كثيرة بوقت قصير، انتظر قليلاً";
+  if(/bad_promo/.test(m))return "كود الخصم غير صحيح";
+  if(/promo_expired/.test(m))return "انتهت صلاحية كود الخصم";
+  if(/promo_used/.test(m))return "كود الخصم استُنفد عدد استخداماته";
   return "تعذّر إتمام العملية، تحقق من الإنترنت وحاول مرة أخرى"};
 function noCat(){return CATERR?`<div class="empty">تعذّر تحميل المتجر. تأكد من الإنترنت.<br><br><button class="btn" onclick="retry()">إعادة المحاولة</button></div>`:`<div class="grid" aria-busy="true" aria-label="جارٍ التحميل">${'<div class="sk sk-tile"></div>'.repeat(6)}</div>`}
 async function retry(){CATT=Date.now();CATERR=false;render();await loadCat();render()}
@@ -409,16 +424,17 @@ function checkout(){
   if(!CAT)return noCat();if(!cart.length)return cartV();
   const P=payList();if(!CAT.pay.length)return hdr("إتمام الطلب","cart")+'<div class="empty">لا توجد وسائل دفع حالياً. تواصل مع الدعم.</div>';
   const sel=P.some(p=>p.name===lsGet("pm",""))?lsGet("pm",""):P[0].name,cur=P.find(p=>p.name===sel);
-  return hdr("إتمام الطلب","cart")+etaNote()+`<div class="card"><b>المبلغ المطلوب: <span class="price" id="amt">${fmt(payAmt(total(),sel))}</span></b></div>
+  return hdr("إتمام الطلب","cart")+etaNote()+`<div class="card"><b>المبلغ المطلوب: <span class="price" id="amt">${fmt(payAmt(ctotal(),sel))}</span></b></div>
+<div class="card"><label for="pc">🏷️ كود الخصم (اختياري)</label><div class="sr"><input id="pc" dir="ltr" autocomplete="off" maxlength="30" placeholder="اكتب الكود هنا" value="${esc(PROMO?PROMO.code:"")}" style="margin:0"><button class="btn sm" type="button" onclick="applyPromo()">تطبيق</button></div><p class="mut" id="pst" style="margin-top:6px">${pstTxt()}</p></div>
 <label for="ct">رقم هاتفك أو بريدك الإلكتروني</label><input id="ct" autocomplete="tel" maxlength="60" placeholder="07xxxxxxxxx" value="${esc(lsGet("ct",""))}">
 ${needsGid()?`<div class="card" style="border-color:var(--acc)"><label for="gid">🎮 آيدي حسابك في لعبة ${esc(gidGames())} (Player ID)${reqGid()?"":" — اختياري"}</label><input id="gid" dir="ltr" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="${reqGid()?"":"اختياري — "}مثال: 12345678" value="${esc(lsGet("gid",""))}" style="margin-bottom:8px"><p class="mut">${reqGid()?`لعبة ${esc(gidGames())} تُشحن عن طريق الآيدي. انسخه من داخل اللعبة وتأكد منه جيداً، فلا يمكن استرجاع الشحن إذا كُتب آيدي خاطئ.`:`إذا كتبت الآيدي يُشحن حسابك في اللعبة مباشرة، وإذا تركته فارغاً يصلك كود البطاقة فقط بدون شحن الحساب. تأكد من الآيدي جيداً، فلا يمكن استرجاع الشحن إذا كُتب خطأ.`}</p></div>`:""}
 <label>طريقة الدفع</label><div style="margin-top:6px">${P.map(p=>`<label class="pay"><input type="radio" name="pm" value="${esc(p.name)}" onchange="pn()" ${p.name===sel?"checked":""}>${esc(p.name)}</label>`).join("")}</div>
-<div class="note" id="pnote">${payNote(cur,total())}</div>
+<div class="note" id="pnote">${payNote(cur,ctotal())}</div>
 <label for="tx" id="txl">${isBal(sel)?"الرقم الذي أرسلت منه الرصيد":"رقم العملية"}</label><input id="tx" autocomplete="off" maxlength="30" ${isBal(sel)?'inputmode="numeric" placeholder="07xxxxxxxxx"':'placeholder="رقم العملية من الإيصال"'}>
 <label for="rc" id="rcl">${isBal(sel)?"صورة تحويل الرصيد (مطلوبة)":"صورة الإيصال (اختيارية)"}</label><input id="rc" type="file" accept="image/*" onchange="rcPrev(this)"><div id="rcp" style="margin:-4px 0 12px"></div>
 <button class="btn" id="ob" onclick="order()">تأكيد الطلب</button>`}
 function pn(){const v=(document.querySelector('input[name="pm"]:checked')||{}).value,p=payList().find(x=>x.name===v);if(!p)return;const b=isBal(p.name),tx=$("tx");
-  $("pnote").innerHTML=payNote(p,total());$("amt").textContent=fmt(payAmt(total(),p.name));
+  $("pnote").innerHTML=payNote(p,ctotal());$("amt").textContent=fmt(payAmt(ctotal(),p.name));pstUpd();
   $("txl").textContent=b?"الرقم الذي أرسلت منه الرصيد":"رقم العملية";tx.placeholder=b?"07xxxxxxxxx":"رقم العملية من الإيصال";tx.inputMode=b?"numeric":"text";
   $("rcl").textContent=b?"صورة تحويل الرصيد (مطلوبة)":"صورة الإيصال (اختيارية)"}
 async function order(){
@@ -435,11 +451,11 @@ async function order(){
   try{
     let blob=null;if(file){try{blob=await shrink(file)}catch(e){return toast("تعذّر قراءة الصورة، جرّب صورة أخرى")}}
     const snap=cart.map(l=>{const d=denom(l.d);return{n:d.brand.name+" "+d.label,q:l.q,p:d.price}});
-    const pmo=payList().find(x=>x.name===pm),bm=BALM.find(b=>b.name===pm),items=cart.map(l=>({d:l.d,q:l.q})),mk=g=>rpc("create_order",{p_items:items,p_contact:ct,p_pay:pmo&&pmo.local?CAT.pay[0].name:pm,p_txn:(bm?bm.code+"-"+tx+"-"+Date.now().toString(36).slice(-5):tx)+(g?"-ID"+g:"")});
+    const pmo=payList().find(x=>x.name===pm),bm=BALM.find(b=>b.name===pm),items=cart.map(l=>({d:l.d,q:l.q})),mk=g=>rpc(PROMO?"create_order_promo":"create_order",Object.assign(PROMO?{p_promo:PROMO.code}:{},{p_items:items,p_contact:ct,p_pay:pmo&&pmo.local?CAT.pay[0].name:pm,p_txn:(bm?bm.code+"-"+tx+"-"+Date.now().toString(36).slice(-5):tx)+(g?"-ID"+g:"")}));
     let r,gsent=true;
     try{r=await mk(gid)}catch(e){if(gid&&/bad_txn/.test(String((e&&e.message)||""))){r=await mk("");gsent=false}else throw e}
     orders.unshift({id:r.id,pin:r.pin,created:Date.now(),items:snap,total:r.total,status:"processing",pm,tx,ct,gid,gsent});
-    saveOrders();lsSet("ct",ct);lsSet("pm",pm);if(gid)lsSet("gid",gid);cart=[];saveCart();LAST=r.id;
+    saveOrders();lsSet("ct",ct);lsSet("pm",pm);if(gid)lsSet("gid",gid);cart=[];PROMO=null;saveCart();LAST=r.id;
     if(blob){toast("جارٍ رفع الصورة…");let up=false;for(let i=0;i<3&&!up;i++){try{await upRcpt(r.id,blob);up=true}catch(e){await new Promise(z=>setTimeout(z,800*(i+1)))}}if(!up)toast("تم الطلب لكن تعذّر رفع الصورة، أرسلها للمتجر عبر واتساب")}
     go("orders")
   }catch(e){toast(errMsg(e))}finally{order.busy=false;const b=$("ob");if(b){b.disabled=false;b.textContent="تأكيد الطلب"}}}
@@ -526,11 +542,11 @@ function notifyNew(list){
   try{if("Notification" in window&&Notification.permission==="granted")new Notification("طلب جديد",{body:list.map(o=>o.id+" - "+fmt(o.total)).join("\n")})}catch(e){}}
 async function loadStock(){const codes=await api("/rest/v1/codes?select=denom_id&status=eq.available&limit=10000",{admin:true});AD.stock={};codes.forEach(c=>{AD.stock[c.denom_id]=(AD.stock[c.denom_id]||0)+1})}
 async function reloadAdmin(){await loadAdminData();if(ATAB==="stock")await loadStock();renderAdmin()}
-function setTab(t){ATAB=t;renderAdmin();if(t==="offers")loadAOffers().then(()=>{if(ATAB==="offers")renderAdmin()}).catch(e=>toast(admErr(e)));if(t==="stock")loadStock().then(()=>{if(ATAB==="stock")renderAdmin()}).catch(e=>toast(admErr(e)))}
+function setTab(t){ATAB=t;renderAdmin();if(t==="promo")loadPromos().then(()=>{if(ATAB==="promo")renderAdmin()});if(t==="offers")loadAOffers().then(()=>{if(ATAB==="offers")renderAdmin()}).catch(e=>toast(admErr(e)));if(t==="stock")loadStock().then(()=>{if(ATAB==="stock")renderAdmin()}).catch(e=>toast(admErr(e)))}
 function renderAdmin(){
   const el=$("adm");if(!el)return;
   const np=AD.orders.filter(o=>o.status==="processing").length;
-  el.innerHTML=`<div class="chips">${[["orders","الطلبات"],["stock","المخزون"],["prices","الأسعار"],["offers","العروض"],["settings","الإعدادات"]].map(t=>`<button class="chip ${ATAB===t[0]?"on":""}" onclick="setTab('${t[0]}')">${t[1]}${t[0]==="orders"&&np?" ("+np+")":""}</button>`).join("")}</div>`+({orders:admOrders,stock:admStock,prices:admPrices,offers:admOffers,settings:admSettings}[ATAB])()+`${"Notification" in window&&Notification.permission==="default"?`<button class="btn alt" style="margin-top:12px" onclick="Notification.requestPermission().then(renderAdmin)">🔔 تفعيل إشعارات الطلبات</button>`:""}<button class="btn alt" style="margin-top:12px" onclick="logout()">تسجيل الخروج</button>`}
+  el.innerHTML=`<div class="chips">${[["orders","الطلبات"],["stock","المخزون"],["prices","الأسعار"],["offers","العروض"],["promo","الخصومات"],["settings","الإعدادات"]].map(t=>`<button class="chip ${ATAB===t[0]?"on":""}" onclick="setTab('${t[0]}')">${t[1]}${t[0]==="orders"&&np?" ("+np+")":""}</button>`).join("")}</div>`+({orders:admOrders,stock:admStock,prices:admPrices,offers:admOffers,promo:admPromo,settings:admSettings}[ATAB])()+`${"Notification" in window&&Notification.permission==="default"?`<button class="btn alt" style="margin-top:12px" onclick="Notification.requestPermission().then(renderAdmin)">🔔 تفعيل إشعارات الطلبات</button>`:""}<button class="btn alt" style="margin-top:12px" onclick="logout()">تسجيل الخروج</button>`}
 function admOrders(){
   const list=AD.orders.filter(o=>OF==="all"||o.status==="processing");
   return `<div class="chips"><button class="chip ${OF==="proc"?"on":""}" onclick="OF='proc';renderAdmin()">قيد المعالجة</button><button class="chip ${OF==="all"?"on":""}" onclick="OF='all';renderAdmin()">كل الطلبات</button></div>`+(list.length?list.map(aoCard).join(""):'<div class="empty">لا توجد طلبات.</div>')}
@@ -622,6 +638,49 @@ async function saveSettings(){
   if(!(op>=0&&op<=23&&cl>=0&&cl<=23)||!eta)return toast("أوقات العمل أو مدة التسليم غير صحيحة");
   jobs.push(api("/rest/v1/config?on_conflict=key",{method:"POST",body:[{key:"wa",value:wa},{key:"sup",value:sup.join(",")},{key:"eta",value:eta},{key:"open",value:String(op)},{key:"close",value:String(cl)}],headers:{Prefer:"resolution=merge-duplicates,return=minimal"},admin:true}));
   try{await Promise.all(jobs);toast("تم الحفظ ✅");await reloadAdmin()}catch(e){toast(admErr(e))}}
+
+
+/* ---------- الخصومات وأكواد الخصم (لوحة الإدارة) ---------- */
+async function loadPromos(){try{AD.promos=await api("/rest/v1/promo_codes?select=*&order=id.desc",{admin:true});AD.promoErr=""}catch(e){AD.promos=[];AD.promoErr=admErr(e)}}
+const saveCfg=(k,v)=>api("/rest/v1/config?on_conflict=key",{method:"POST",body:[{key:k,value:v}],headers:{Prefer:"resolution=merge-duplicates,return=minimal"},admin:true});
+const discOrig=()=>{try{return JSON.parse(AD.cfg.disc_orig||"{}")||{}}catch(e){return{}}};
+function admPromo(){
+  const O=discOrig(),n=AD.denoms.filter(d=>O[d.id]&&O[d.id].d===d.price).length,L=AD.promos||[];
+  const pv=p=>p.percent?p.percent+"%":fmt(p.amount);
+  return `<div class="card"><b>📉 تخفيض نسبة على الأسعار</b><p class="mut" style="margin:4px 0 8px">يُنزّل أسعار الفئات بنسبة تحددها (يُقرَّب لأقرب 250 د.ع) ويظهر للزبائن فوراً. يمكنك إرجاع الأسعار الأصلية بضغطة واحدة.</p><label for="ds-p">نسبة التخفيض %</label><input id="ds-p" type="number" inputmode="numeric" min="1" max="90" placeholder="مثال: 10"><label for="ds-b">على أي بطاقة؟</label><select id="ds-b"><option value="">كل البطاقات</option>${AD.brands.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join("")}</select><button class="btn" onclick="applyDisc()">تطبيق التخفيض</button><button class="btn alt" style="margin-top:8px" onclick="undoDisc()">↩️ إرجاع الأسعار الأصلية</button><p class="mut" style="margin-top:8px">${n?"حالياً "+n+" فئة عليها تخفيض":"لا يوجد تخفيض مفعّل حالياً"}</p></div>
+<div class="card"><b>🎟️ إضافة كود خصم</b>${AD.promoErr?`<div class="note">تعذّر تحميل الأكواد: ${esc(AD.promoErr)}<br>تأكد من تنفيذ ملف promo-setup.sql في Supabase.</div>`:""}<input id="pr-c" dir="ltr" maxlength="30" placeholder="الكود (اتركه فارغاً لتوليد كود عشوائي)"><label for="pr-t">نوع الخصم</label><select id="pr-t"><option value="p">نسبة %</option><option value="a">مبلغ ثابت (د.ع)</option></select><input id="pr-v" type="number" inputmode="numeric" min="1" placeholder="القيمة (10 = ‏10% ، أو 1000 = ألف دينار)"><input id="pr-m" type="number" inputmode="numeric" min="1" placeholder="أقصى عدد استخدامات (اختياري)"><label for="pr-e">ينتهي بتاريخ (اختياري)</label><input id="pr-e" type="date" dir="ltr"><button class="btn" onclick="addPromo()">إضافة الكود</button></div>
+<div class="card"><b>أكواد الخصم الحالية</b>${L.length?L.map(p=>`<div class="sr" style="flex-wrap:wrap;margin-top:10px"><span style="flex:1;min-width:150px"><b dir="ltr">${esc(p.code)}</b> · خصم ${esc(pv(p))}<br><small class="mut">استُخدم ${p.used}${p.max_uses?" / "+p.max_uses:""}${p.expires_at?" · ينتهي "+esc(String(p.expires_at).slice(0,10)):""}${p.active?"":" · (موقوف)"}</small></span><button class="btn alt sm" data-c="${esc(p.code)}" onclick="cp(this.dataset.c)">نسخ</button><button class="btn alt sm" onclick="togPromo(${p.id},${!p.active})">${p.active?"إيقاف":"تفعيل"}</button><button class="btn alt sm" onclick="delPromo(${p.id})">حذف</button></div>`).join(""):'<p class="mut">لا توجد أكواد بعد.</p>'}</div>`}
+async function promoDone(m){toast(m);await loadPromos();renderAdmin()}
+async function addPromo(){
+  let c=ar2en($("pr-c").value).toUpperCase().replace(/[^A-Z0-9]/g,"");
+  if(!c)c=Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x%32]).join("");
+  if(c.length<4)return toast("الكود قصير (4 خانات على الأقل)");
+  const t=$("pr-t").value,v=parseInt(ar2en($("pr-v").value),10),m=parseInt(ar2en($("pr-m").value),10),e=$("pr-e").value;
+  if(t==="p"?!(v>=1&&v<=90):!(v>=250&&v<=10000000))return toast(t==="p"?"النسبة من 1 إلى 90":"المبلغ غير صحيح");
+  try{await api("/rest/v1/promo_codes",{method:"POST",body:{code:c,percent:t==="p"?v:null,amount:t==="a"?v:null,max_uses:m>0?m:null,expires_at:e?e+"T23:59:59+03:00":null},headers:{Prefer:"return=minimal"},admin:true});await promoDone("تمت إضافة الكود: "+c)}
+  catch(er){toast(/duplicate|23505|409/.test(String(er.message)+er.status)?"هذا الكود موجود مسبقاً":admErr(er))}}
+async function togPromo(id,a){try{await api("/rest/v1/promo_codes?id=eq."+id,{method:"PATCH",body:{active:a},headers:{Prefer:"return=minimal"},admin:true});await promoDone(a?"تم تفعيل الكود":"تم إيقاف الكود")}catch(e){toast(admErr(e))}}
+async function delPromo(id){if(!confirm("حذف كود الخصم نهائياً؟"))return;try{await api("/rest/v1/promo_codes?id=eq."+id,{method:"DELETE",headers:{Prefer:"return=minimal"},admin:true});await promoDone("تم حذف الكود")}catch(e){toast(admErr(e))}}
+async function applyDisc(){
+  const p=parseInt(ar2en($("ds-p").value),10),bid=$("ds-b").value;
+  if(!(p>=1&&p<=90))return toast("اكتب نسبة من 1 إلى 90");
+  const O=discOrig(),jobs=[],P={Prefer:"return=minimal"};let n=0;
+  for(const d of AD.denoms){
+    if(bid&&d.brand_id!==bid)continue;
+    const o=O[d.id],base=(o&&o.d===d.price)?o.o:d.price,np=Math.max(250,Math.round(base*(100-p)/100/250)*250);
+    if(np>=base)continue;
+    O[d.id]={o:base,d:np};n++;
+    if(np!==d.price)jobs.push(api("/rest/v1/denoms?id=eq."+d.id,{method:"PATCH",body:{price:np},headers:P,admin:true}));
+  }
+  if(!n)return toast("لا توجد فئات لتخفيضها");
+  if(!confirm("تخفيض أسعار "+n+" فئة بنسبة "+p+"% ؟"))return;
+  try{await saveCfg("disc_orig",JSON.stringify(O));await Promise.all(jobs);toast("تم التخفيض ✅ يظهر للزبائن فوراً");await reloadAdmin()}catch(e){toast(admErr(e))}}
+async function undoDisc(){
+  const O=discOrig(),jobs=[],P={Prefer:"return=minimal"};let n=0;
+  for(const d of AD.denoms){const o=O[d.id];if(o&&o.d===d.price){jobs.push(api("/rest/v1/denoms?id=eq."+d.id,{method:"PATCH",body:{price:o.o},headers:P,admin:true}));n++}}
+  if(!Object.keys(O).length)return toast("لا يوجد تخفيض لإرجاعه");
+  if(!confirm("إرجاع الأسعار الأصلية لـ "+n+" فئة؟"))return;
+  try{await Promise.all(jobs);await saveCfg("disc_orig","{}");toast("تم إرجاع الأسعار الأصلية ✅");await reloadAdmin()}catch(e){toast(admErr(e))}}
 
 /* ---------- التشغيل ---------- */
 async function render(){
