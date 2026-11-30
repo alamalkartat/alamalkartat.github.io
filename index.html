@@ -269,8 +269,8 @@ h1,.brand-lockup h1{letter-spacing:0}
 .wx-layer.night.rain{background:linear-gradient(120deg,rgba(4,8,36,.82),rgba(20,35,75,.66))}
 .wx-drop{position:absolute;top:-30px;width:2px;height:var(--h,14px);border-radius:2px;background:linear-gradient(transparent,rgba(170,205,240,.8));transform:rotate(12deg);animation:wxfall var(--d,.7s) linear var(--l,0s) infinite;will-change:transform}
 @keyframes wxfall{to{transform:translate3d(-45px,280px,0) rotate(12deg)}}
-.wx-sun-el{position:absolute;top:-95px;inset-inline-end:-85px;width:250px;height:250px;border-radius:50%;background:radial-gradient(circle,#fffbd5 0 16%,rgba(255,200,70,.65) 30%,rgba(255,190,60,.2) 52%,transparent 70%);animation:wxpulse 6s ease-in-out infinite}
-.wx-sun-el:before{content:"";position:absolute;inset:-50px;border-radius:50%;background:repeating-conic-gradient(rgba(255,214,90,.32) 0 5deg,transparent 5deg 18deg);-webkit-mask:radial-gradient(circle,#000 30%,transparent 68%);mask:radial-gradient(circle,#000 30%,transparent 68%);animation:wxspin 70s linear infinite}
+.wx-sun-el{position:absolute;top:-58px;inset-inline-end:-52px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,#fffbd5 0 16%,rgba(255,200,70,.65) 30%,rgba(255,190,60,.2) 52%,transparent 70%);animation:wxpulse 6s ease-in-out infinite}
+.wx-sun-el:before{content:"";position:absolute;inset:-30px;border-radius:50%;background:repeating-conic-gradient(rgba(255,214,90,.32) 0 5deg,transparent 5deg 18deg);-webkit-mask:radial-gradient(circle,#000 30%,transparent 68%);mask:radial-gradient(circle,#000 30%,transparent 68%);animation:wxspin 70s linear infinite}
 @keyframes wxspin{to{transform:rotate(360deg)}}
 @keyframes wxpulse{50%{transform:scale(1.06)}}
 .wx-moon{position:absolute;top:46px;inset-inline-end:20px;width:34px;height:34px;border-radius:50%;box-shadow:inset -10px 0 0 0 #f6f3cf;filter:drop-shadow(0 0 8px rgba(255,250,200,.55))}
@@ -278,7 +278,7 @@ h1,.brand-lockup h1{letter-spacing:0}
 .wx-star{position:absolute;width:var(--s,8px);height:var(--s,8px);background:#fff;clip-path:polygon(50% 0,60% 38%,100% 50%,60% 62%,50% 100%,40% 62%,0 50%,40% 38%);animation:wxtw 2.6s ease-in-out var(--l,0s) infinite}
 .wx-star.big{clip-path:polygon(50% 0,62% 36%,100% 38%,70% 60%,81% 100%,50% 76%,19% 100%,30% 60%,0 38%,38% 36%)}
 @keyframes wxtw{0%,100%{opacity:.25;transform:scale(.55) rotate(0)}50%{opacity:.85;transform:scale(1.05) rotate(18deg)}}
-.wx-temp{position:absolute;top:14px;inset-inline-end:16px;background:rgba(0,0,0,.22);color:#fff;border-radius:999px;padding:1px 10px;font-size:12px;line-height:1.7}
+.wx-temp{position:absolute;bottom:14px;inset-inline-end:16px;background:rgba(0,0,0,.22);color:#fff;border-radius:999px;padding:1px 10px;font-size:12px;line-height:1.7}
 .brand-mark[data-wx]{transition:background .6s,box-shadow .6s;width:40px;height:40px;flex:0 0 40px;border-radius:13px;font-size:20px}
 .brand-mark[data-wx=sun]{background:linear-gradient(145deg,#ffd35a,#f08a1c);box-shadow:0 9px 20px rgba(240,138,28,.32);animation:wxpulse 5s ease-in-out infinite}
 .brand-mark[data-wx=rain]{background:linear-gradient(145deg,#7a98bd,#3b5578);box-shadow:0 9px 20px rgba(59,85,120,.3);animation:wxbob 2.4s ease-in-out infinite}
