@@ -269,8 +269,8 @@ h1,.brand-lockup h1{letter-spacing:0}
 .wx-layer.night.rain{background:linear-gradient(120deg,rgba(4,8,36,.82),rgba(20,35,75,.66))}
 .wx-drop{position:absolute;top:-30px;width:2px;height:var(--h,14px);border-radius:2px;background:linear-gradient(transparent,rgba(170,205,240,.8));transform:rotate(12deg);animation:wxfall var(--d,.7s) linear var(--l,0s) infinite;will-change:transform}
 @keyframes wxfall{to{transform:translate3d(-45px,280px,0) rotate(12deg)}}
-.wx-sun-el{position:absolute;top:-58px;inset-inline-end:-52px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,#fffbd5 0 16%,rgba(255,200,70,.65) 30%,rgba(255,190,60,.2) 52%,transparent 70%);animation:wxpulse 6s ease-in-out infinite}
-.wx-sun-el:before{content:"";position:absolute;inset:-30px;border-radius:50%;background:repeating-conic-gradient(rgba(255,214,90,.32) 0 5deg,transparent 5deg 18deg);-webkit-mask:radial-gradient(circle,#000 30%,transparent 68%);mask:radial-gradient(circle,#000 30%,transparent 68%);animation:wxspin 70s linear infinite}
+.wx-sun-el{position:absolute;top:-58px;inset-inline-end:-52px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,#ffeaa0 0 10%,rgba(255,200,70,.36) 26%,rgba(255,190,60,.1) 48%,transparent 66%);animation:wxpulse 6s ease-in-out infinite}
+.wx-sun-el:before{content:"";position:absolute;inset:-30px;border-radius:50%;background:repeating-conic-gradient(rgba(255,214,90,.11) 0 5deg,transparent 5deg 18deg);-webkit-mask:radial-gradient(circle,#000 22%,transparent 56%);mask:radial-gradient(circle,#000 22%,transparent 56%);animation:wxspin 70s linear infinite}
 @keyframes wxspin{to{transform:rotate(360deg)}}
 @keyframes wxpulse{50%{transform:scale(1.06)}}
 .wx-moon{position:absolute;top:46px;inset-inline-end:20px;width:34px;height:34px;border-radius:50%;box-shadow:inset -10px 0 0 0 #f6f3cf;filter:drop-shadow(0 0 8px rgba(255,250,200,.55))}
@@ -278,7 +278,7 @@ h1,.brand-lockup h1{letter-spacing:0}
 .wx-star{position:absolute;width:var(--s,8px);height:var(--s,8px);background:#fff;clip-path:polygon(50% 0,60% 38%,100% 50%,60% 62%,50% 100%,40% 62%,0 50%,40% 38%);animation:wxtw 2.6s ease-in-out var(--l,0s) infinite}
 .wx-star.big{clip-path:polygon(50% 0,62% 36%,100% 38%,70% 60%,81% 100%,50% 76%,19% 100%,30% 60%,0 38%,38% 36%)}
 @keyframes wxtw{0%,100%{opacity:.25;transform:scale(.55) rotate(0)}50%{opacity:.85;transform:scale(1.05) rotate(18deg)}}
-.wx-temp{position:absolute;bottom:14px;inset-inline-end:16px;background:rgba(0,0,0,.22);color:#fff;border-radius:999px;padding:1px 10px;font-size:12px;line-height:1.7}
+.wx-temp{direction:ltr;position:absolute;bottom:14px;left:16px;background:rgba(0,0,0,.22);color:#fff;border-radius:999px;padding:1px 10px;font-size:12px;line-height:1.7}
 .brand-mark[data-wx]{transition:background .6s,box-shadow .6s;width:40px;height:40px;flex:0 0 40px;border-radius:13px;font-size:20px}
 .brand-mark[data-wx=sun]{background:linear-gradient(145deg,#ffd35a,#f08a1c);box-shadow:0 9px 20px rgba(240,138,28,.32);animation:wxpulse 5s ease-in-out infinite}
 .brand-mark[data-wx=rain]{background:linear-gradient(145deg,#7a98bd,#3b5578);box-shadow:0 9px 20px rgba(59,85,120,.3);animation:wxbob 2.4s ease-in-out infinite}
@@ -292,6 +292,11 @@ h1,.brand-lockup h1{letter-spacing:0}
 @keyframes wxdrift{from{left:-50%}to{left:112%}}
 .hero:has(.wx-layer) :is(h2,p,.hero-tag){text-shadow:0 1px 4px rgba(0,0,0,.28)}
 .brand-mark[data-wx=cloud]{background:linear-gradient(145deg,#a3b4c6,#5f7388);box-shadow:0 9px 20px rgba(95,115,136,.3);animation:wxbob 4s ease-in-out infinite}
+.wx-layer.snow{--c1:#e3eaf2;--c2:#a9b9cb;background:linear-gradient(120deg,rgba(140,170,205,.42),rgba(185,205,228,.32))}
+.wx-layer.night.snow{--c1:#8fa0c4;--c2:#4c5d86;background:linear-gradient(120deg,rgba(4,8,36,.8),rgba(40,60,110,.6))}
+.wx-flake{position:absolute;top:-12px;width:var(--s,4px);height:var(--s,4px);border-radius:50%;background:#fff;opacity:.9;box-shadow:0 0 3px rgba(255,255,255,.7);animation:wxsnow var(--d,7s) linear var(--l,0s) infinite;will-change:transform}
+@keyframes wxsnow{0%{transform:translate3d(0,0,0)}50%{transform:translate3d(calc(var(--dx,0px)*-.6),130px,0)}100%{transform:translate3d(var(--dx,0px),290px,0)}}
+.brand-mark[data-wx=snow]{background:linear-gradient(145deg,#c4daef,#5f84ad);box-shadow:0 9px 20px rgba(95,132,173,.32);animation:wxbob 3s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.hero>.wx-layer{animation:none;opacity:1}.wx-cloud{animation:none;left:var(--x,20%)}.wx-sun-el,.wx-sun-el:before,.wx-star{animation:none}}
 </style>
 </head>
@@ -746,31 +751,32 @@ var CK="alam_wx_kirkuk2",app=document.getElementById("app");
 if(!app)return;
 var reduce=matchMedia("(prefers-reduced-motion:reduce)").matches,cur=null,forced=false;
 function rnd(a,b){return a+Math.random()*(b-a)}
-function sig(){return cur?[cur.night,cur.rain,cur.cloud].join():""}
+function sig(){return cur?[cur.night,cur.rain,cur.snow,cur.cloud].join():""}
 function inner(){
-  var h="",i,c=cur.rain?2:cur.cloud;
-  if(!cur.rain&&c<2){
+  var h="",i,c=(cur.rain||cur.snow)?2:cur.cloud;
+  if(!cur.rain&&!cur.snow&&c<2){
     if(cur.night){h+='<i class="wx-moon"></i><div class="wx-stars">';for(i=0;i<12;i++){var big=i%4===0,x,y,t=0;
       do{x=rnd(3,56);y=rnd(3,60);t++}while(t<30&&((x>36&&y>13)||(x<22&&y<17)||(x>4&&x<21&&y>17&&y<45)));
       h+='<b class="wx-star'+(big?" big":"")+'" style="left:'+x.toFixed(1)+'%;top:'+y.toFixed(1)+'%;--s:'+(big?rnd(9,12):rnd(5,8)).toFixed(0)+'px;--l:-'+rnd(0,3).toFixed(1)+'s"></b>'}h+='</div>'}
     else h+='<i class="wx-sun-el"></i>';
   }
-  if(c){var n=c===2?4:2,o=cur.rain?.9:cur.night?.6:c===2?.85:.75;
+  if(c){var n=c===2?4:2,o=cur.rain?.9:cur.snow?.85:cur.night?.6:c===2?.85:.75;
     h+='<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="wxg" gradientUnits="userSpaceOnUse" x1="0" y1="14" x2="0" y2="90"><stop offset="0" style="stop-color:var(--c1)"/><stop offset="1" style="stop-color:var(--c2)"/></linearGradient></defs></svg>';
-    for(i=0;i<n;i++){var tt=rnd(60,100),w=cur.rain?rnd(110,160):c===2?rnd(90,135):rnd(75,115);
+    for(i=0;i<n;i++){var tt=rnd(60,100),w=(cur.rain||cur.snow)?rnd(110,160):c===2?rnd(90,135):rnd(75,115);
       h+='<svg class="wx-cloud" viewBox="0 0 200 100" style="top:'+rnd(2,14).toFixed(0)+'px;--w:'+w.toFixed(0)+'px;--o:'+o+';--t:'+tt.toFixed(0)+'s;--l:-'+rnd(0,tt).toFixed(0)+'s;--x:'+rnd(5,60).toFixed(0)+'%"><g fill="url(#wxg)"><circle cx="48" cy="64" r="25"/><circle cx="84" cy="46" r="32"/><circle cx="126" cy="50" r="29"/><circle cx="158" cy="66" r="23"/><rect x="44" y="62" width="136" height="27" rx="13"/></g></svg>'}}
   if(cur.rain&&!reduce)for(i=0;i<34;i++)h+='<i class="wx-drop" style="left:'+rnd(-5,110).toFixed(1)+'%;--h:'+rnd(12,22).toFixed(0)+'px;--d:'+rnd(.5,.95).toFixed(2)+'s;--l:-'+rnd(0,1).toFixed(2)+'s"></i>';
+  if(cur.snow&&!reduce)for(i=0;i<30;i++){var fs=rnd(3,6);h+='<i class="wx-flake" style="left:'+rnd(-3,103).toFixed(1)+'%;--s:'+fs.toFixed(1)+'px;--d:'+rnd(5,9).toFixed(1)+'s;--l:-'+rnd(0,9).toFixed(1)+'s;--dx:'+rnd(-30,30).toFixed(0)+'px"></i>'}
   if(cur.temp!=null)h+='<span class="wx-temp">'+Math.round(cur.temp)+"°</span>";
   return h;
 }
 function mark(){
   var m=document.querySelector(".brand-mark");
   if(!m||!cur)return;
-  var c=cur.rain?2:cur.cloud,st=cur.rain?"rain":cur.night&&c<2?"night":c===2?"cloud":"sun",
-      ic=cur.rain?"🌧️":c===2?"☁️":cur.night?"✨":c===1?"🌤️":"🌞";
+  var c=(cur.rain||cur.snow)?2:cur.cloud,st=cur.snow?"snow":cur.rain?"rain":cur.night&&c<2?"night":c===2?"cloud":"sun",
+      ic=cur.snow?"❄️":cur.rain?"🌧️":c===2?"☁️":cur.night?"✨":c===1?"🌤️":"🌞";
   if(m.dataset.i===ic&&m.dataset.wx===st)return;
   m.dataset.wx=st;m.dataset.i=ic;m.textContent=ic;
-  m.setAttribute("aria-label",cur.rain?"الجو ممطر":c===2?"الجو غائم":cur.night?"الوقت ليل":"الجو مشمس");
+  m.setAttribute("aria-label",cur.snow?"الجو ثلجي":cur.rain?"الجو ممطر":c===2?"الجو غائم":cur.night?"الوقت ليل":"الجو مشمس");
 }
 function mount(){
   mark();
@@ -780,13 +786,14 @@ function mount(){
   if(l&&l.dataset.s===s)return;
   if(l)l.remove();
   l=document.createElement("div");
-  var cc=cur.rain?2:cur.cloud;l.className="wx-layer"+(cur.night?" night":"")+(cur.rain?" rain":"")+(cc?" cl"+cc:"")+(!cur.night&&!cur.rain&&cc<2?" sun":"");
+  var cc=(cur.rain||cur.snow)?2:cur.cloud;l.className="wx-layer"+(cur.night?" night":"")+(cur.rain?" rain":"")+(cur.snow?" snow":"")+(cc?" cl"+cc:"")+(!cur.night&&!cur.rain&&!cur.snow&&cc<2?" sun":"");
   l.dataset.s=s;l.setAttribute("aria-hidden","true");l.innerHTML=inner();
   hero.insertBefore(l,hero.firstChild);
 }
 function apply(code,isDay,temp,pr){
-  var rain=(code>=51&&code<=67)||(code>=80&&code<=82)||code>=95||pr>0;
-  cur={night:!isDay,rain:rain,cloud:(code===3||code===45||code===48)?2:code===2?1:0,temp:temp};mount();
+  var snow=(code>=71&&code<=77)||code===85||code===86,
+      rain=!snow&&((code>=51&&code<=67)||(code>=80&&code<=82)||code>=95||pr>0);
+  cur={night:!isDay,rain:rain,snow:snow,cloud:(code===3||code===45||code===48)?2:code===2?1:0,temp:temp};mount();
 }
 function byClock(){var h=new Date().getHours();apply(0,!(h>=18||h<5),null)}
 function load(){
@@ -802,9 +809,9 @@ function load(){
 }
 /* الصفحة تُعاد رسمها عند التنقل، فنرجع نركّب الطقس داخل المربع الأخضر */
 new MutationObserver(mount).observe(app,{childList:true});
-/* للتجربة: أضف ?wx=rain أو ?wx=sun أو ?wx=night أو ?wx=nightrain أو ?wx=cloud أو ?wx=partly أو ?wx=nightcloud لرابط الموقع */
+/* للتجربة: أضف ?wx=rain أو ?wx=sun أو ?wx=night أو ?wx=nightrain أو ?wx=cloud أو ?wx=partly أو ?wx=nightcloud أو ?wx=snow أو ?wx=nightsnow لرابط الموقع */
 function test(m){forced=true;
-  if(m==="rain")apply(63,true,18);else if(m==="night")apply(0,false,22);else if(m==="nightrain")apply(63,false,15);else if(m==="cloud")apply(3,true,20);else if(m==="partly")apply(2,true,28);else if(m==="nightcloud")apply(3,false,12);else apply(0,true,34)}
+  if(m==="rain")apply(63,true,18);else if(m==="night")apply(0,false,22);else if(m==="nightrain")apply(63,false,15);else if(m==="snow")apply(73,true,-2);else if(m==="nightsnow")apply(73,false,-4);else if(m==="cloud")apply(3,true,20);else if(m==="partly")apply(2,true,28);else if(m==="nightcloud")apply(3,false,12);else apply(0,true,34)}
 window.wxTest=test;
 var q=new URLSearchParams(location.search).get("wx");
 if(q)test(q);else{
