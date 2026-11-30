@@ -747,7 +747,7 @@ render();
 (function(){
 "use strict";
 var LAT=35.4681,LON=44.3922; /* محافظة كركوك */
-var CK="alam_wx_kirkuk2",app=document.getElementById("app");
+var CK="alam_wx_kirkuk3",app=document.getElementById("app");
 if(!app)return;
 var reduce=matchMedia("(prefers-reduced-motion:reduce)").matches,cur=null,forced=false;
 function rnd(a,b){return a+Math.random()*(b-a)}
@@ -792,7 +792,7 @@ function mount(){
 }
 function apply(code,isDay,temp,pr){
   var snow=(code>=71&&code<=77)||code===85||code===86,
-      rain=!snow&&((code>=51&&code<=67)||(code>=80&&code<=82)||code>=95||pr>0);
+      rain=!snow&&((code>=51&&code<=67)||(code>=80&&code<=82)||code>=95||pr>=0.3);
   cur={night:!isDay,rain:rain,snow:snow,cloud:(code===3||code===45||code===48)?2:code===2?1:0,temp:temp};mount();
 }
 function byClock(){var h=new Date().getHours();apply(0,!(h>=18||h<5),null)}
