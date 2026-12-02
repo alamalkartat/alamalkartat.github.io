@@ -520,12 +520,12 @@ function checkout(){
 ${needsGid()?`<div class="card" style="border-color:var(--acc)"><label for="gid">🎮 آيدي حسابك في لعبة ${esc(gidGames())} (Player ID)${reqGid()?"":" — اختياري"}</label><input id="gid" dir="ltr" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="${reqGid()?"":"اختياري — "}مثال: 12345678" value="${esc(lsGet("gid",""))}" style="margin-bottom:8px"><p class="mut">${reqGid()?`لعبة ${esc(gidGames())} تُشحن عن طريق الآيدي. انسخه من داخل اللعبة وتأكد منه جيداً، فلا يمكن استرجاع الشحن إذا كُتب آيدي خاطئ.`:`إذا كتبت الآيدي يُشحن حسابك في اللعبة مباشرة، وإذا تركته فارغاً يصلك كود البطاقة فقط بدون شحن الحساب. تأكد من الآيدي جيداً، فلا يمكن استرجاع الشحن إذا كُتب خطأ.`}</p></div>`:""}
 <label>طريقة الدفع</label><div style="margin-top:6px">${P.map(p=>`<label class="pay"><input type="radio" name="pm" value="${esc(p.name)}" onchange="pn()" ${p.name===sel?"checked":""}>${esc(p.name)}</label>`).join("")}</div>
 <div class="note" id="pnote">${payNote(cur,ctotal())}</div>
-<label for="tx" id="txl">${isBal(sel)?"الرقم الذي أرسلت منه الرصيد":"رقم العملية"}</label><input id="tx" autocomplete="off" maxlength="30" ${isBal(sel)?'inputmode="numeric" placeholder="07xxxxxxxxx"':'placeholder="رقم العملية من الإيصال"'}>
+<label for="tx" id="txl">${isBal(sel)?"الرقم الذي أرسلت منه الرصيد":"رقم الحساب المصرفي أو رقم الهاتف الذي أرسلت المبلغ منه"}</label><input id="tx" autocomplete="off" maxlength="30" ${isBal(sel)?'inputmode="numeric" placeholder="07xxxxxxxxx"':'placeholder="اكتب هنا رقم الحساب المصرفي او رقم الهاتف الذي ارسلت المبلغ منه"'}>
 <label for="rc" id="rcl">${isBal(sel)?"صورة تحويل الرصيد (مطلوبة)":"صورة الإيصال (اختيارية)"}</label><input id="rc" type="file" accept="image/*" onchange="rcPrev(this)"><div id="rcp" style="margin:-4px 0 12px"></div>
 <button class="btn" id="ob" onclick="order()">تأكيد الطلب</button>`}
 function pn(){const v=(document.querySelector('input[name="pm"]:checked')||{}).value,p=payList().find(x=>x.name===v);if(!p)return;const b=isBal(p.name),tx=$("tx");
   $("pnote").innerHTML=payNote(p,ctotal());$("amt").textContent=fmt(payAmt(ctotal(),p.name));pstUpd();
-  $("txl").textContent=b?"الرقم الذي أرسلت منه الرصيد":"رقم العملية";tx.placeholder=b?"07xxxxxxxxx":"رقم العملية من الإيصال";tx.inputMode=b?"numeric":"text";
+  $("txl").textContent=b?"الرقم الذي أرسلت منه الرصيد":"رقم الحساب المصرفي أو رقم الهاتف الذي أرسلت المبلغ منه";tx.placeholder=b?"07xxxxxxxxx":"اكتب هنا رقم الحساب المصرفي او رقم الهاتف الذي ارسلت المبلغ منه";tx.inputMode=b?"numeric":"text";
   $("rcl").textContent=b?"صورة تحويل الرصيد (مطلوبة)":"صورة الإيصال (اختيارية)"}
 async function order(){
   const ct=ar2en($("ct").value.trim()),tx=ar2en($("tx").value.trim()),pm=(document.querySelector('input[name="pm"]:checked')||{}).value;
@@ -534,7 +534,7 @@ async function order(){
   if(needsGid()&&(gid?!/^\d{5,15}$/.test(gid):reqGid()))return toast("اكتب آيدي اللعبة بشكل صحيح (أرقام فقط)");
   const bal=isBal(pm),file=$("rc")&&$("rc").files[0];
   if(bal){if(!/^07\d{9}$/.test(tx))return toast("اكتب الرقم الذي أرسلت منه الرصيد (07xxxxxxxxx)");if(!file)return toast("أرفق صورة تحويل الرصيد")}
-  else if(!/^[A-Za-z0-9\-]{4,30}$/.test(tx))return toast("رقم العملية غير صحيح (4 إلى 30 خانة، أرقام وحروف إنجليزية)");
+  else if(!/^[A-Za-z0-9\-]{4,30}$/.test(tx))return toast("رقم الحساب أو الهاتف غير صحيح (4 إلى 30 خانة، أرقام وحروف إنجليزية)");
   if(file&&!/^image\//.test(file.type))return toast("الملف المرفق ليس صورة");
   if(!FRESH){toast("جارٍ تحديث الأسعار…");await loadCat();if(!FRESH)return toast("تعذّر تحديث الأسعار، تحقق من الإنترنت");const kp={ct:$("ct").value,tx:$("tx").value,gid:($("gid")||{}).value};render();for(const k in kp){const e=$(k);if(e&&kp[k]!==undefined)e.value=kp[k]}const rd=[...document.querySelectorAll('input[name="pm"]')].find(x=>x.value===pm);if(rd){rd.checked=true;pn()}return toast("تم تحديث الأسعار، راجع المبلغ ثم أكّد الطلب")}
   if(order.busy)return;order.busy=true;$("ob").disabled=true;$("ob").textContent="جارٍ إرسال الطلب…";
@@ -549,7 +549,7 @@ async function order(){
     if(blob){toast("جارٍ رفع الصورة…");let up=false;for(let i=0;i<3&&!up;i++){try{await upRcpt(r.id,blob);up=true}catch(e){await new Promise(z=>setTimeout(z,800*(i+1)))}}if(!up)toast("تم الطلب لكن تعذّر رفع الصورة، أرسلها للمتجر عبر واتساب")}
     go("orders")
   }catch(e){toast(errMsg(e))}finally{order.busy=false;const b=$("ob");if(b){b.disabled=false;b.textContent="تأكيد الطلب"}}}
-const waLink=o=>"https://wa.me/"+WAN()+"?text="+encodeURIComponent("طلب جديد "+o.id+"\n"+o.items.map(x=>"• "+x.n+" ×"+x.q).join("\n")+"\nالمجموع: "+fmt(payAmt(o.total,o.pm))+"\nالدفع: "+o.pm+(o.gid?"\nآيدي اللعبة: "+o.gid:"")+"\n"+(isBal(o.pm)?"أرسلت الرصيد من الرقم: ":"رقم العملية: ")+o.tx);
+const waLink=o=>"https://wa.me/"+WAN()+"?text="+encodeURIComponent("طلب جديد "+o.id+"\n"+o.items.map(x=>"• "+x.n+" ×"+x.q).join("\n")+"\nالمجموع: "+fmt(payAmt(o.total,o.pm))+"\nالدفع: "+o.pm+(o.gid?"\nآيدي اللعبة: "+o.gid:"")+"\n"+(isBal(o.pm)?"أرسلت الرصيد من الرقم: ":"أرسلت المبلغ من الحساب/الهاتف: ")+o.tx);
 function ocard(o){
   const done=o.status==="delivered";
   return `<div class="card"><div style="display:flex;justify-content:space-between"><b>طلب ${esc(o.id)}</b><span class="st ${done?"done":o.status==="cancelled"?"cancel":""}">${ST[o.status]||""}</span></div>
@@ -663,7 +663,7 @@ function aoCard(o){
   const dup=AD.orders.filter(x=>x.id!==o.id&&!balInfo(x).bal&&String(balInfo(x).sender).toLowerCase()===String(balInfo(o).sender).toLowerCase()).map(x=>x.id);
   return `<div class="card"><div style="display:flex;justify-content:space-between"><b>${esc(o.id)}</b><span class="st ${o.status==="delivered"?"done":o.status==="cancelled"?"cancel":""}">${ST[o.status]||""}</span></div>
 <p class="mut">${esc(new Date(o.created_at).toLocaleString("en-GB"))}</p><p>${o.items.map(x=>esc(x.n)+" ×"+x.q).join("، ")}</p><p class="price">${fmt(balInfo(o).bal?payAmt(o.total,"رصيد"):o.total)}${balInfo(o).bal?` <span class="mut">(السعر الأساسي ${fmt(o.total)})</span>`:""}</p>${o.promo?`<p class="mut">🏷️ كود الخصم: <b dir="ltr">${esc(o.promo)}</b> (خصم ${fmt(o.discount)})</p>`:""}
-<div class="note">الزبون: ${link}<br>الدفع: ${esc(balInfo(o).name)}<br>${balInfo(o).bal?"أُرسل الرصيد من الرقم":"رقم العملية"}: <b dir="ltr">${esc(balInfo(o).sender)}</b>${balInfo(o).gid?`<br>🎮 آيدي اللعبة: <b dir="ltr">${esc(balInfo(o).gid)}</b>`:""}<br><button class="btn alt sm" style="margin-top:6px" onclick="viewReceipt(${jq(o.id)})">🖼 عرض صورة الإيصال</button>${dup.length&&!balInfo(o).bal?`<br><b style="color:var(--bad)">⚠️ رقم العملية مكرر مع الطلب: ${esc(dup.join("، "))}</b>`:""}</div>
+<div class="note">الزبون: ${link}<br>الدفع: ${esc(balInfo(o).name)}<br>${balInfo(o).bal?"أُرسل الرصيد من الرقم":"أُرسل المبلغ من الحساب/الهاتف"}: <b dir="ltr">${esc(balInfo(o).sender)}</b>${balInfo(o).gid?`<br>🎮 آيدي اللعبة: <b dir="ltr">${esc(balInfo(o).gid)}</b>`:""}<br><button class="btn alt sm" style="margin-top:6px" onclick="viewReceipt(${jq(o.id)})">🖼 عرض صورة الإيصال</button>${dup.length&&!balInfo(o).bal?`<br><b style="color:var(--bad)">⚠️ رقم العملية مكرر مع الطلب: ${esc(dup.join("، "))}</b>`:""}</div>
 ${o.status==="processing"?`<button class="btn" onclick="confirmOrder(${jq(o.id)})">تأكيد الدفع وتسليم الكود</button>${NEEDMAN[o.id]?`<p class="mut" style="margin:8px 0">لا يوجد مخزون كافٍ. اكتب الأكواد (كود بكل سطر):</p><textarea id="mn-${esc(o.id)}" rows="3" dir="ltr"></textarea><button class="btn" onclick="manualDeliver(${jq(o.id)})">تسليم بكود يدوي</button>`:""}<button class="btn alt" style="margin-top:8px" onclick="cancelOrder(${jq(o.id)})">رفض الطلب</button>`:""}
 ${o.status==="delivered"&&o.delivered?`<p class="mut">الأكواد المُسلّمة: ${o.delivered.map(c=>esc(c.code)).join("، ")}</p>`:""}</div>`}
 async function confirmOrder(id){
