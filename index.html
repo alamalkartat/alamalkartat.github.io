@@ -417,7 +417,7 @@ const GID_OPTIONAL=["ff"];
 const reqGid=()=>cart.some(l=>{const d=denom(l.d);return d&&GID_BRANDS.includes(d.brand.id)&&!GID_OPTIONAL.includes(d.brand.id)});
 const gidGames=()=>{const n=[];cart.forEach(l=>{const d=denom(l.d);if(d&&GID_BRANDS.includes(d.brand.id)&&!n.includes(d.brand.name))n.push(d.brand.name)});return n.join(" و ")};
 const splitTxn=t=>{const m=/^(.*?)-ID(\d{5,15})$/.exec(String(t||""));return m?{t:m[1],g:m[2]}:{t:String(t||""),g:""}};
-const balInfo=o=>{const s=splitTxn(o.txn),m=/^(ASIA|ZAIN)-(\d+)(?:-\w+)?$/.exec(s.t);return m?{bal:true,name:BALM.find(b=>b.code===m[1]).name,sender:m[2],gid:s.g}:isBal(o.pay_method)?{bal:true,name:o.pay_method,sender:s.t,gid:s.g}:{bal:false,name:o.pay_method,sender:s.t,gid:s.g}};
+const balInfo=o=>{const s=splitTxn(o.txn),m=/^(ASIA|ZAIN)-(\d+)(?:-\w+)?$/.exec(s.t);return m?{bal:true,name:BALM.find(b=>b.code===m[1]).name,sender:m[2],gid:s.g}:isBal(o.pay_method)?{bal:true,name:o.pay_method,sender:s.t.replace(/-U[0-9a-z]{5}$/,""),gid:s.g}:{bal:false,name:o.pay_method,sender:s.t.replace(/-U[0-9a-z]{5}$/,""),gid:s.g}};
 const BAL_NET=n=>String(n).replace("رصيد","").trim();
 function shrink(f){return new Promise((res,rej)=>{const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const sc=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?res(b):rej(new Error("img")),"image/jpeg",.72)};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("img"))};im.src=u})}
 async function upRcpt(id,blob){const h={apikey:SB_KEY,"Content-Type":"image/jpeg"};if(SB_KEY.indexOf("eyJ")===0)h.Authorization="Bearer "+SB_KEY;const r=await fetch(SB_URL+"/storage/v1/object/receipts/"+encodeURIComponent(id)+".jpg",{method:"POST",headers:h,body:blob});if(!r.ok)throw new Error("up "+r.status)}
@@ -440,6 +440,7 @@ const errMsg=e=>{const m=String((e&&e.message)||"");
   if(/bad_promo/.test(m))return "كود الخصم غير صحيح";
   if(/promo_expired/.test(m))return "انتهت صلاحية كود الخصم";
   if(/promo_used/.test(m))return "كود الخصم استُنفد عدد استخداماته";
+  if(e&&e.status)return "تعذّر إتمام الطلب (خطأ "+e.status+")، حاول مرة أخرى أو تواصل مع الدعم";
   return "تعذّر إتمام العملية، تحقق من الإنترنت وحاول مرة أخرى"};
 function noCat(){return CATERR?`<div class="empty">تعذّر تحميل المتجر. تأكد من الإنترنت.<br><br><button class="btn" onclick="retry()">إعادة المحاولة</button></div>`:`<div class="grid" aria-busy="true" aria-label="جارٍ التحميل">${'<div class="sk sk-tile"></div>'.repeat(6)}</div>`}
 async function retry(){CATT=Date.now();CATERR=false;render();await loadCat();render()}
@@ -541,7 +542,7 @@ async function order(){
   try{
     let blob=null;if(file){try{blob=await shrink(file)}catch(e){return toast("تعذّر قراءة الصورة، جرّب صورة أخرى")}}
     const snap=cart.map(l=>{const d=denom(l.d);return{n:d.brand.name+" "+d.label,q:l.q,p:d.price}});
-    const pmo=payList().find(x=>x.name===pm),bm=BALM.find(b=>b.name===pm),items=cart.map(l=>({d:l.d,q:l.q})),mk=g=>rpc(PROMO?"create_order_promo":"create_order",Object.assign(PROMO?{p_promo:PROMO.code}:{},{p_items:items,p_contact:ct,p_pay:pmo&&pmo.local?CAT.pay[0].name:pm,p_txn:(bm?bm.code+"-"+tx+"-"+Date.now().toString(36).slice(-5):tx)+(g?"-ID"+g:"")}));
+    const pmo=payList().find(x=>x.name===pm),bm=BALM.find(b=>b.name===pm),items=cart.map(l=>({d:l.d,q:l.q})),mk=g=>rpc(PROMO?"create_order_promo":"create_order",Object.assign(PROMO?{p_promo:PROMO.code}:{},{p_items:items,p_contact:ct,p_pay:pmo&&pmo.local?CAT.pay[0].name:pm,p_txn:(bm?bm.code+"-"+tx+"-"+Date.now().toString(36).slice(-5):tx+"-U"+Date.now().toString(36).slice(-5))+(g?"-ID"+g:"")}));
     let r,gsent=true;
     try{r=await mk(gid)}catch(e){if(gid&&/bad_txn/.test(String((e&&e.message)||""))){r=await mk("");gsent=false}else throw e}
     orders.unshift({id:r.id,pin:r.pin,created:Date.now(),items:snap,total:r.total,status:"processing",pm,tx,ct,gid,gsent});
