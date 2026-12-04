@@ -311,6 +311,32 @@ h1,.brand-lockup h1{letter-spacing:0}
 .instx{border:0;background:transparent;color:var(--mut);font-size:16px;padding:4px 6px;cursor:pointer}
 #nores .btn.sm{margin-top:10px}
 .sbar{height:6px;border-radius:4px;background:var(--ln);margin-top:5px;overflow:hidden}.sbar i{display:block;height:100%;border-radius:4px;background:var(--pri)}
+
+/* ---------- تتبّع الطلب المتحرك ---------- */
+.trk{display:flex;align-items:flex-start;margin:14px 0 6px}
+.trk .s{flex:1;text-align:center;font-size:12px;color:var(--mut);position:relative}
+.trk .s:before{content:"";position:absolute;top:10px;inset-inline-start:50%;width:100%;height:4px;border-radius:2px;background:var(--ln);z-index:0}
+.trk .s:last-child:before{display:none}
+.trk .s.done:before{background:var(--pri)}
+.trk .s.now:before{background:linear-gradient(90deg,var(--ln) 0,var(--acc) 50%,var(--ln) 100%);background-size:200% 100%;animation:trkshim 1.4s linear infinite}
+.trk .d{position:relative;z-index:1;width:24px;height:24px;border-radius:50%;margin:0 auto 6px;background:var(--ln);color:var(--onp);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}
+.trk .s.done .d{background:var(--pri);animation:trkpop .45s ease-out}
+.trk .s.now .d{background:var(--acc);color:#3b2a00;animation:trkpulse 1.6s ease-out infinite}
+.trk .s.done,.trk .s.now{color:var(--ink);font-weight:700}
+@keyframes trkshim{to{background-position:-200% 0}}
+@keyframes trkpop{0%{transform:scale(.3)}70%{transform:scale(1.2)}100%{transform:scale(1)}}
+@keyframes trkpulse{0%{box-shadow:0 0 0 0 rgba(245,185,66,.6)}70%{box-shadow:0 0 0 9px rgba(245,185,66,0)}100%{box-shadow:0 0 0 0 rgba(245,185,66,0)}}
+@keyframes codein{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+.live{display:flex;align-items:center;margin-top:8px;font-size:14px}
+.live .msg{transition:opacity .35s}.live .msg.out{opacity:0}
+.elap{font-size:12.5px;color:var(--mut);margin-top:4px}
+.cts{display:flex;gap:8px;margin-top:10px}
+.cts a{flex:1;text-align:center;text-decoration:none}
+.mid{margin-top:10px}.mid:not([hidden]){animation:codein .5s ease-out}.mid a{display:block;text-align:center;text-decoration:none}.late{font-size:13.5px}.late:not([hidden]){animation:codein .5s ease-out}
+.bigtick{width:54px;height:54px;border-radius:50%;background:var(--pri);color:var(--onp);display:flex;align-items:center;justify-content:center;font-size:30px;margin:12px auto 0;animation:trkpop .55s ease-out}
+.just .code{animation:codein .6s ease-out}
+.rcv{animation:codein .5s ease-out}
+@media(prefers-reduced-motion:reduce){.trk .s.done .d,.trk .s.now .d,.trk .s.now:before,.bigtick,.just .code,.rcv{animation:none}.live .msg{transition:none}}
 </style>
 </head>
 <body>
@@ -551,18 +577,29 @@ async function order(){
     go("orders")
   }catch(e){toast(errMsg(e))}finally{order.busy=false;const b=$("ob");if(b){b.disabled=false;b.textContent="تأكيد الطلب"}}}
 const waLink=o=>"https://wa.me/"+WAN()+"?text="+encodeURIComponent("طلب جديد "+o.id+"\n"+o.items.map(x=>"• "+x.n+" ×"+x.q).join("\n")+"\nالمجموع: "+fmt(payAmt(o.total,o.pm))+"\nالدفع: "+o.pm+(o.gid?"\nآيدي اللعبة: "+o.gid:"")+"\n"+(isBal(o.pm)?"أرسلت الرصيد من الرقم: ":"أرسلت المبلغ من الحساب/الهاتف: ")+o.tx);
+const JUST=new Set();
+const MSGS=["نتحقق من الدفع…","نجهّز الكود الخاص بك…","لحظات ويصلك الكود"];
+function elapsedTxt(ms){const m=Math.floor(ms/60000);if(m<1)return "قبل لحظات";if(m<60)return "مضى "+(m===1?"دقيقة":m===2?"دقيقتان":m<=10?m+" دقائق":m+" دقيقة");const h=Math.floor(m/60);return "مضى "+(h===1?"ساعة":h===2?"ساعتان":h<=10?h+" ساعات":h+" ساعة")}
+const trk=o=>{const d=o.status==="delivered";return `<div class="trk"><div class="s done"><span class="d">✓</span>تم الاستلام</div><div class="s ${d?"done":"now"}"><span class="d">${d?"✓":"…"}</span>التحقق وتجهيز الكود</div><div class="s ${d?"done":""}"><span class="d">${d?"✓":""}</span>التسليم</div></div>`};
+const liveBox=o=>{const c=+o.created||Date.now(),ms=Math.max(0,Date.now()-c),i=Math.floor(ms/4000)%MSGS.length;return `<div data-live="${c}"><div class="live"><span class="ldot"></span><b class="msg" data-i="${i}">${MSGS[i]}</b></div><div class="elap">التسليم عادةً خلال ${esc(etaText())}</div><div class="mid"${ms<900000||ms>=3600000?" hidden":""}><a class="btn alt sm" href="${waLink(o)}" target="_blank" rel="noopener noreferrer">💬 أبلغ المتجر عبر واتساب</a></div><div class="late"${ms<3600000?" hidden":""}><p class="mut" style="margin-top:10px">إذا تأخر الكود أكثر من ساعة يمكنكم التواصل مع المتجر:</p><div class="cts"><a class="btn sm" href="${waLink(o)}" target="_blank" rel="noopener noreferrer">💬 واتساب</a><a class="btn alt sm" href="tel:07700453034">📞 اتصال</a></div></div></div>`};
+function tickLive(){const now=Date.now();document.querySelectorAll("[data-live]").forEach(el=>{const ms=Math.max(0,now-(+el.dataset.live)),msg=el.querySelector(".msg");
+ if(msg){const i=Math.floor(ms/4000)%MSGS.length;if(msg.dataset.i!==String(i)){msg.dataset.i=i;msg.classList.add("out");setTimeout(()=>{msg.textContent=MSGS[i];msg.classList.remove("out")},350)}}
+ const e=el.querySelector(".elap");if(e)e.textContent="التسليم عادةً خلال "+etaText();
+ const l=el.querySelector(".late");if(l)l.hidden=ms<3600000;const m=el.querySelector(".mid");if(m)m.hidden=ms<900000||ms>=3600000})}
+setInterval(()=>{if(!document.hidden)tickLive()},1000);
 function ocard(o){
-  const done=o.status==="delivered";
-  return `<div class="card"><div style="display:flex;justify-content:space-between"><b>طلب ${esc(o.id)}</b><span class="st ${done?"done":o.status==="cancelled"?"cancel":""}">${ST[o.status]||""}</span></div>
+  const done=o.status==="delivered",fx=JUST.delete(o.id);
+  return `<div class="card${fx?" just":""}"><div style="display:flex;justify-content:space-between"><b>طلب ${esc(o.id)}</b><span class="st ${done?"done":o.status==="cancelled"?"cancel":""}">${ST[o.status]||""}</span></div>
 <p class="mut">${new Date(o.created).toLocaleDateString("en-GB")} · ${esc(o.pm)} · ${fmt(payAmt(o.total,o.pm))}</p>${o.pin?`<p class="mut" style="margin-top:4px">رمز التتبع: <b dir="ltr">${esc(fmtPin(o.pin))}</b> <button class="btn alt sm" style="padding:2px 10px" data-c="${esc(o.id+" "+fmtPin(o.pin))}" onclick="cp(this.dataset.c)">نسخ</button></p>`:""}<p style="margin-top:6px">${o.items.map(x=>esc(x.n)+" ×"+x.q).join("، ")}</p>
 ${o.gid?`<p class="mut" style="margin-top:6px">آيدي اللعبة: <b dir="ltr">${esc(o.gid)}</b></p>`:""}${o.gid&&o.gsent===false&&o.status==="processing"?`<a class="btn alt sm" style="margin-top:6px;text-decoration:none" href="${waLink(o)}" target="_blank" rel="noopener noreferrer">أرسل الآيدي للمتجر عبر واتساب</a>`:""}
-${o.status!=="cancelled"?`<div class="steps"><i class="on"></i><i class="${done?"on":""}"></i></div>`:""}
-${o.status==="processing"?`<p class="mut">جارٍ التحقق من الدفع. التسليم عادةً خلال ${esc(etaText())}، وسيظهر الكود هنا تلقائياً.<br>إذا تأخر تسليم الكود أكثر من ساعة أبلغ المتجر عبر <a href="https://wa.me/9647700453034?text=${encodeURIComponent("السلام عليكم، طلبي رقم "+o.id+" تأخر تسليم الكود")}" target="_blank" rel="noopener noreferrer" style="color:var(--pri);font-weight:700;text-decoration:underline">واتساب</a> أو اتصل على <a href="tel:07700453034" dir="ltr" style="color:var(--pri);font-weight:700;text-decoration:underline">07700453034</a></p>`:""}
+${o.status!=="cancelled"?trk(o):""}
+${o.status==="processing"?liveBox(o):""}
+${done&&fx?'<div class="bigtick">✓</div>':""}
 ${done&&o.codes?o.codes.map(c=>`<p class="mut">${esc(c.n)}:</p><div class="code">${esc(c.code)}</div><button class="btn alt sm" style="margin-top:6px" data-c="${esc(c.code)}" onclick="cp(this.dataset.c)">نسخ الكود</button>`).join(""):""}${done?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" onclick="reorder(${jq(o.id)})">🔁 اطلب نفس الكارت مرة ثانية</button><button class="btn alt sm" onclick="shareSite()">🔗 شارك الموقع</button></div>`:""}</div>`}
 const olist=()=>orders.length?orders.map(ocard).join(""):'<div class="empty">لا توجد طلبات بعد.</div>';
 function ordersV(){
   const last=orders.find(o=>o.id===LAST&&o.status==="processing");
-  return hdr("طلباتي")+(last?`<div class="card" style="border-color:var(--pri)"><b>تم استلام طلبك ✅</b><p class="mut" style="margin:6px 0">احتفظ برقم الطلب ورمز التحقق، تحتاجهما لتتبع الطلب من جهاز آخر:</p><div class="code">${esc(last.id)} · ${esc(fmtPin(last.pin))}</div><p class="mut" style="margin:8px 0">لتسريع الطلب أبلغ المتجر بتفاصيله:</p><a class="btn" style="text-decoration:none" href="${waLink(last)}" target="_blank" rel="noopener noreferrer">أبلغ المتجر عبر واتساب</a></div>`:"")+`<div id="ol">${olist()}</div>
+  return hdr("طلباتي")+(last?`<div class="card rcv" style="border-color:var(--pri)"><b>تم استلام طلبك ✅</b><p class="mut" style="margin:6px 0">احتفظ برقم الطلب ورمز التحقق، تحتاجهما لتتبع الطلب من جهاز آخر:</p><div class="code">${esc(last.id)} · ${esc(fmtPin(last.pin))}</div><button class="btn alt sm" style="margin-top:8px" data-c="${esc(last.id+" "+fmtPin(last.pin))}" onclick="cp(this.dataset.c)">نسخ الرقم والرمز</button></div>`:"")+`<div id="ol">${olist()}</div>
 <div class="card"><b>تتبّع طلب برقمه</b><p class="mut">لطلب أُرسل من جهاز آخر.</p><input id="tk-id" dir="ltr" placeholder="رقم الطلب" maxlength="14" autocomplete="off"><input id="tk-pin" dir="ltr" placeholder="رمز التحقق" maxlength="14" autocomplete="off"><button class="btn" onclick="track()">تتبّع</button><div id="tk-out"></div></div>`}
 async function refreshOrders(){
   if(ORDER_POLL_BUSY||!orders.some(o=>o.status==="processing"))return;
@@ -573,8 +610,8 @@ async function refreshOrders(){
     const results=await Promise.all(pending.map(async o=>{
       try{return {o,r:await rpc("get_order",{p_id:o.id,p_pin:o.pin})}}catch(e){return null}
     }));
-    for(const item of results){if(item&&item.r&&item.r.status&&item.r.status!==item.o.status){item.o.status=item.r.status;item.o.codes=item.r.codes||null;ch=true}}
-    if(ch){saveOrders();const el=$("ol");if(el)el.innerHTML=olist();nav()}
+    for(const item of results){if(item&&item.r&&item.r.status&&item.r.status!==item.o.status){item.o.status=item.r.status;item.o.codes=item.r.codes||null;ch=true;if(item.r.status==="delivered"){JUST.add(item.o.id);try{navigator.vibrate&&navigator.vibrate([60,40,60])}catch(e){}}}}
+    if(ch){saveOrders();const el=$("ol");if(el)el.innerHTML=olist();const rc=document.querySelector(".rcv");if(rc&&!orders.some(o=>o.id===LAST&&o.status==="processing"))rc.remove();nav()}
   }finally{ORDER_POLL_BUSY=false}
 }
 function startPoll(){stopPoll();POLL=setInterval(()=>{if(!document.hidden)refreshOrders()},15000)}
