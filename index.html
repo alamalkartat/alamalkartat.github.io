@@ -337,9 +337,15 @@ h1,.brand-lockup h1{letter-spacing:0}
 .just .code{animation:codein .6s ease-out}
 .rcv{animation:codein .5s ease-out}
 @media(prefers-reduced-motion:reduce){.trk .s.done .d,.trk .s.now .d,.trk .s.now:before,.bigtick,.just .code,.rcv{animation:none}.live .msg{transition:none}}
+
+/* شريط تنبيه توقف قاعدة البيانات */
+#dbbar{position:sticky;top:0;z-index:8;background:var(--acc);color:#3a2a00;text-align:center;padding:10px 14px;font-size:14px;font-weight:500;line-height:1.5;border-bottom:1px solid rgba(0,0,0,.12)}
+#dbbar[hidden]{display:none}
+#dbbar button{font:inherit;font-weight:700;margin-inline-start:8px;border:1.5px solid #3a2a00;background:transparent;color:#3a2a00;border-radius:8px;padding:2px 10px}
 </style>
 </head>
 <body>
+<div id="dbbar" role="alert" hidden></div>
 <main id="app"></main>
 <nav id="nav" aria-label="التنقل الرئيسي"></nav>
 <div id="toast" role="status"></div>
@@ -405,9 +411,12 @@ function fixCart(){cart=cart.filter(l=>{const d=denom(l.d);return d&&d.ok&&l.q>0
 let DISC=lsGet("disc",{});
 async function loadCat(){
   const dp=rpc("get_disc").then(x=>{DISC=x?(typeof x==="string"?JSON.parse(x):x):{};lsSet("disc",DISC)}).catch(()=>{});
-  try{CAT=await rpc("get_catalog");await dp;FRESH=true;CATERR=false;lsSet("cat",CAT);fixCart()}catch(e){CATERR=!CAT}}
+  try{CAT=await rpc("get_catalog");await dp;FRESH=true;CATERR=false;setDown(false);lsSet("cat",CAT);fixCart()}catch(e){CATERR=!CAT;setDown(true)}}
 const priceH=d=>{const o=DISC&&DISC[d.id];return o&&o.d===d.price&&o.o>o.d?`<s class="mut" style="font-weight:400">${fmt(o.o)}</s> ${fmt(d.price)}`:fmt(d.price)};
-let CATT=0;
+let CATT=0,DOWN=false;
+function dbMsg(){return navigator.onLine===false?"لا يوجد اتصال بالإنترنت. تأكد من اتصالك ثم حاول مرة أخرى.":"المتجر تحت الصيانة مؤقتاً، وقد لا تكون الأسعار محدّثة. حاول بعد قليل."}
+function dbBar(){const b=$("dbbar");if(!b)return;if(!DOWN){b.hidden=true;return}b.hidden=false;b.innerHTML="";b.appendChild(document.createTextNode("⚠️ "+dbMsg()));const r=document.createElement("button");r.type="button";r.textContent="إعادة المحاولة";r.onclick=()=>{retry()};b.appendChild(r)}
+function setDown(v){if(DOWN===v)return;DOWN=v;dbBar()}
 function startCat(){if(CATP||Date.now()-CATT<15000)return;CATT=Date.now();CATP=loadCat().then(()=>{CATP=null;if(!FRESH&&!CATERR)return;const h=route();if(h==="home"||h.startsWith("b-")||h==="cart")render();else nav()})}
 const total=()=>cart.reduce((s,l)=>{const d=denom(l.d);return s+(d?d.price*l.q:0)},0);
 /* ---------- كود الخصم ---------- */
@@ -563,7 +572,7 @@ async function order(){
   if(bal){if(!/^07\d{9}$/.test(tx))return toast("اكتب الرقم الذي أرسلت منه الرصيد (07xxxxxxxxx)");if(!file)return toast("أرفق صورة تحويل الرصيد")}
   else if(!/^[A-Za-z0-9\-]{4,30}$/.test(tx))return toast("رقم الحساب أو الهاتف غير صحيح (4 إلى 30 خانة، أرقام وحروف إنجليزية)");
   if(file&&!/^image\//.test(file.type))return toast("الملف المرفق ليس صورة");
-  if(!FRESH){toast("جارٍ تحديث الأسعار…");await loadCat();if(!FRESH)return toast("تعذّر تحديث الأسعار، تحقق من الإنترنت");const kp={ct:$("ct").value,tx:$("tx").value,gid:($("gid")||{}).value};render();for(const k in kp){const e=$(k);if(e&&kp[k]!==undefined)e.value=kp[k]}const rd=[...document.querySelectorAll('input[name="pm"]')].find(x=>x.value===pm);if(rd){rd.checked=true;pn()}return toast("تم تحديث الأسعار، راجع المبلغ ثم أكّد الطلب")}
+  if(!FRESH){toast("جارٍ تحديث الأسعار…");await loadCat();if(!FRESH)return toast(DOWN?dbMsg():"تعذّر تحديث الأسعار، تحقق من الإنترنت");const kp={ct:$("ct").value,tx:$("tx").value,gid:($("gid")||{}).value};render();for(const k in kp){const e=$(k);if(e&&kp[k]!==undefined)e.value=kp[k]}const rd=[...document.querySelectorAll('input[name="pm"]')].find(x=>x.value===pm);if(rd){rd.checked=true;pn()}return toast("تم تحديث الأسعار، راجع المبلغ ثم أكّد الطلب")}
   if(order.busy)return;order.busy=true;$("ob").disabled=true;$("ob").textContent="جارٍ إرسال الطلب…";
   try{
     let blob=null;if(file){try{blob=await shrink(file)}catch(e){return toast("تعذّر قراءة الصورة، جرّب صورة أخرى")}}
@@ -841,7 +850,7 @@ async function render(){
   }catch(e){console.error(e);$("app").innerHTML='<div class="empty">حدث خطأ بسيط. حدّث الصفحة وحاول مرة أخرى.</div>'}}
 addEventListener("hashchange",()=>{window.scrollTo(0,0);render()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&route()==="orders")refreshOrders()});
-addEventListener("offline",()=>toast("لا يوجد اتصال بالإنترنت"));
+addEventListener("offline",()=>{toast("لا يوجد اتصال بالإنترنت");dbBar()});
 addEventListener("online",()=>{toast("عاد الاتصال");CATT=0;if(!FRESH)startCat()});
 render();
 </script>
