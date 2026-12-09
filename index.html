@@ -339,7 +339,7 @@ h1,.brand-lockup h1{letter-spacing:0}
 @media(prefers-reduced-motion:reduce){.trk .s.done .d,.trk .s.now .d,.trk .s.now:before,.bigtick,.just .code,.rcv{animation:none}.live .msg{transition:none}}
 
 /* شريط تنبيه توقف قاعدة البيانات */
-#dbbar{position:sticky;top:0;z-index:8;background:var(--acc);color:#3a2a00;text-align:center;padding:10px 14px;font-size:14px;font-weight:500;line-height:1.5;border-bottom:1px solid rgba(0,0,0,.12)}
+#dbbar{position:sticky;top:0;z-index:8;background:var(--acc);color:#3a2a00;text-align:center;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;font-size:14px;font-weight:500;line-height:1.5;border-bottom:1px solid rgba(0,0,0,.12)}
 #dbbar[hidden]{display:none}
 #dbbar button{font:inherit;font-weight:700;margin-inline-start:8px;border:1.5px solid #3a2a00;background:transparent;color:#3a2a00;border-radius:8px;padding:2px 10px}
 </style>
@@ -478,7 +478,7 @@ const errMsg=e=>{const m=String((e&&e.message)||"");
   if(e&&e.status)return "تعذّر إتمام الطلب (خطأ "+e.status+")، حاول مرة أخرى أو تواصل مع الدعم";
   return "تعذّر إتمام العملية، تحقق من الإنترنت وحاول مرة أخرى"};
 function noCat(){return CATERR?`<div class="empty">تعذّر تحميل المتجر. تأكد من الإنترنت.<br><br><button class="btn" onclick="retry()">إعادة المحاولة</button></div>`:`<div class="grid" aria-busy="true" aria-label="جارٍ التحميل">${'<div class="sk sk-tile"></div>'.repeat(6)}</div>`}
-async function retry(){CATT=Date.now();CATERR=false;render();await loadCat();render()}
+async function retry(){CATT=Date.now();CATERR=false;render();await loadCat();render();toast(DOWN?"لسه ما اشتغل، حاول بعد قليل":"رجع المتجر يشتغل ✅")}
 
 /* ---------- الشاشات ---------- */
 function home(){
@@ -587,14 +587,17 @@ async function order(){
   }catch(e){toast(errMsg(e))}finally{order.busy=false;const b=$("ob");if(b){b.disabled=false;b.textContent="تأكيد الطلب"}}}
 const waLink=o=>"https://wa.me/"+WAN()+"?text="+encodeURIComponent("طلب جديد "+o.id+"\n"+o.items.map(x=>"• "+x.n+" ×"+x.q).join("\n")+"\nالمجموع: "+fmt(payAmt(o.total,o.pm))+"\nالدفع: "+o.pm+(o.gid?"\nآيدي اللعبة: "+o.gid:"")+"\n"+(isBal(o.pm)?"أرسلت الرصيد من الرقم: ":"أرسلت المبلغ من الحساب/الهاتف: ")+o.tx);
 const JUST=new Set();
+const T_MID=()=>(Math.max(1,parseInt(CFGV("t_mid",15),10)||15))*60000;
+const T_LATE=()=>{const l=(Math.max(2,parseInt(CFGV("t_late",60),10)||60))*60000;return Math.max(l,T_MID()+60000)};
+const lateName=()=>{const m=Math.round(T_LATE()/60000);return m===60?"ساعة":m===120?"ساعتين":m%60===0&&m<=600?(m/60)+" ساعات":m+" دقيقة"};
 const MSGS=["نتحقق من الدفع…","نجهّز الكود الخاص بك…","لحظات ويصلك الكود"];
 function elapsedTxt(ms){const m=Math.floor(ms/60000);if(m<1)return "قبل لحظات";if(m<60)return "مضى "+(m===1?"دقيقة":m===2?"دقيقتان":m<=10?m+" دقائق":m+" دقيقة");const h=Math.floor(m/60);return "مضى "+(h===1?"ساعة":h===2?"ساعتان":h<=10?h+" ساعات":h+" ساعة")}
 const trk=o=>{const d=o.status==="delivered";return `<div class="trk"><div class="s done"><span class="d">✓</span>تم الاستلام</div><div class="s ${d?"done":"now"}"><span class="d">${d?"✓":"…"}</span>التحقق وتجهيز الكود</div><div class="s ${d?"done":""}"><span class="d">${d?"✓":""}</span>التسليم</div></div>`};
-const liveBox=o=>{const c=+o.created||Date.now(),ms=Math.max(0,Date.now()-c),i=Math.floor(ms/4000)%MSGS.length;return `<div data-live="${c}"><div class="live"><span class="ldot"></span><b class="msg" data-i="${i}">${MSGS[i]}</b></div><div class="elap">التسليم عادةً خلال ${esc(etaText())}</div><div class="mid"${ms<900000||ms>=3600000?" hidden":""}><a class="btn alt sm" href="${waLink(o)}" target="_blank" rel="noopener noreferrer">💬 أبلغ المتجر عبر واتساب</a></div><div class="late"${ms<3600000?" hidden":""}><p class="mut" style="margin-top:10px">إذا تأخر الكود أكثر من ساعة يمكنكم التواصل مع المتجر:</p><div class="cts"><a class="btn sm" href="${waLink(o)}" target="_blank" rel="noopener noreferrer">💬 واتساب</a><a class="btn alt sm" href="tel:07700453034">📞 اتصال</a></div></div></div>`};
+const liveBox=o=>{const c=+o.created||Date.now(),ms=Math.max(0,Date.now()-c),i=Math.floor(ms/4000)%MSGS.length;return `<div data-live="${c}"><div class="live"><span class="ldot"></span><b class="msg" data-i="${i}">${MSGS[i]}</b></div><div class="elap">التسليم عادةً خلال ${esc(etaText())}</div><div class="mid"${ms<T_MID()||ms>=T_LATE()?" hidden":""}><a class="btn alt sm" href="${waLink(o)}" target="_blank" rel="noopener noreferrer">💬 أبلغ المتجر عبر واتساب</a></div><div class="late"${ms<T_LATE()?" hidden":""}><p class="mut" style="margin-top:10px">إذا تأخر الكود أكثر من ${lateName()} يمكنكم التواصل مع المتجر:</p><div class="cts"><a class="btn sm" href="${waLink(o)}" target="_blank" rel="noopener noreferrer">💬 واتساب</a><a class="btn alt sm" href="tel:07700453034">📞 اتصال</a></div></div></div>`};
 function tickLive(){const now=Date.now();document.querySelectorAll("[data-live]").forEach(el=>{const ms=Math.max(0,now-(+el.dataset.live)),msg=el.querySelector(".msg");
  if(msg){const i=Math.floor(ms/4000)%MSGS.length;if(msg.dataset.i!==String(i)){msg.dataset.i=i;msg.classList.add("out");setTimeout(()=>{msg.textContent=MSGS[i];msg.classList.remove("out")},350)}}
  const e=el.querySelector(".elap");if(e)e.textContent="التسليم عادةً خلال "+etaText();
- const l=el.querySelector(".late");if(l)l.hidden=ms<3600000;const m=el.querySelector(".mid");if(m)m.hidden=ms<900000||ms>=3600000})}
+ const l=el.querySelector(".late");if(l)l.hidden=ms<T_LATE();const m=el.querySelector(".mid");if(m)m.hidden=ms<T_MID()||ms>=T_LATE()})}
 setInterval(()=>{if(!document.hidden)tickLive()},1000);
 function ocard(o){
   const done=o.status==="delivered",fx=JUST.delete(o.id);
@@ -609,7 +612,8 @@ const olist=()=>orders.length?orders.map(ocard).join(""):'<div class="empty">ل�
 function ordersV(){
   const last=orders.find(o=>o.id===LAST&&o.status==="processing");
   return hdr("طلباتي")+(last?`<div class="card rcv" style="border-color:var(--pri)"><b>تم استلام طلبك ✅</b><p class="mut" style="margin:6px 0">احتفظ برقم الطلب ورمز التحقق، تحتاجهما لتتبع الطلب من جهاز آخر:</p><div class="code">${esc(last.id)} · ${esc(fmtPin(last.pin))}</div><button class="btn alt sm" style="margin-top:8px" data-c="${esc(last.id+" "+fmtPin(last.pin))}" onclick="cp(this.dataset.c)">نسخ الرقم والرمز</button></div>`:"")+`<div id="ol">${olist()}</div>
-<div class="card"><b>تتبّع طلب برقمه</b><p class="mut">لطلب أُرسل من جهاز آخر.</p><input id="tk-id" dir="ltr" placeholder="رقم الطلب" maxlength="14" autocomplete="off"><input id="tk-pin" dir="ltr" placeholder="رمز التحقق" maxlength="14" autocomplete="off"><button class="btn" onclick="track()">تتبّع</button><div id="tk-out"></div></div>`}
+<div class="card"><b>تتبّع طلب برقمه</b><p class="mut">لطلب أُرسل من جهاز آخر.</p><input id="tk-id" dir="ltr" placeholder="رقم الطلب" maxlength="14" autocomplete="off"><input id="tk-pin" dir="ltr" placeholder="رمز التحقق" maxlength="14" autocomplete="off"><button class="btn" onclick="track()">تتبّع</button><div id="tk-out"></div></div>${orders.length?'<button class="btn alt sm" style="display:block;margin:4px auto 16px" onclick="clearOrders()">🗑 مسح طلباتي من هذا الجهاز</button>':""}`}
+function clearOrders(){if(!confirm("سيتم مسح طلباتك وأكوادك من هذا الجهاز فقط. تقدر تتبعها لاحقاً برقم الطلب ورمز التحقق. هل تريد المتابعة؟"))return;orders.length=0;LAST=null;saveOrders();toast("تم مسح الطلبات من هذا الجهاز");render()}
 async function refreshOrders(){
   if(ORDER_POLL_BUSY||!orders.some(o=>o.status==="processing"))return;
   ORDER_POLL_BUSY=true;
@@ -777,7 +781,7 @@ async function addDenom(bid){
   try{await api("/rest/v1/denoms",{method:"POST",body:{brand_id:bid,label:l,price:p,sort},headers:{Prefer:"return=minimal"},admin:true});toast("تمت إضافة الفئة");await reloadAdmin()}catch(e){toast(admErr(e))}}
 function admSettings(){
   return `<div class="card"><b>وسائل الدفع</b>${AD.pay.map(p=>`<div class="sr"><input id="pmn-${p.id}" value="${esc(p.name)}" maxlength="30"><input id="pmv-${p.id}" dir="ltr" value="${esc(p.number)}" maxlength="30"><label class="mut"><input type="checkbox" id="pma-${p.id}" ${p.active?"checked":""}>فعّال</label><button class="btn alt sm" onclick="delPay(${p.id})">حذف</button></div>`).join("")}<div class="sr"><input id="pmn-new" placeholder="وسيلة جديدة" maxlength="30"><input id="pmv-new" dir="ltr" placeholder="الرقم" maxlength="30"></div></div>
-<div class="card"><label for="cf-wa">رقم واتساب الإشعارات (يظهر للزبون في زر "أبلغ المتجر")</label><input id="cf-wa" dir="ltr" value="${esc(AD.cfg.wa||"")}"><label for="cf-sup">أرقام الدعم (افصل بينها بفاصلة)</label><input id="cf-sup" dir="ltr" value="${esc(AD.cfg.sup||"")}"><label for="cf-eta">مدة التسليم المتوقعة (نص)</label><input id="cf-eta" value="${esc(AD.cfg.eta||"5 إلى 10 دقائق")}" maxlength="40"><label>أوقات العمل بتوقيت بغداد (ساعة من 0 إلى 23)</label><div class="sr"><input id="cf-open" type="number" min="0" max="23" value="${esc(AD.cfg.open||"9")}" placeholder="يبدأ"><input id="cf-close" type="number" min="0" max="23" value="${esc(AD.cfg.close||"1")}" placeholder="ينتهي"></div></div><button class="btn" onclick="saveSettings()">حفظ الإعدادات</button>`}
+<div class="card"><label for="cf-wa">رقم واتساب الإشعارات (يظهر للزبون في زر "أبلغ المتجر")</label><input id="cf-wa" dir="ltr" value="${esc(AD.cfg.wa||"")}"><label for="cf-sup">أرقام الدعم (افصل بينها بفاصلة)</label><input id="cf-sup" dir="ltr" value="${esc(AD.cfg.sup||"")}"><label for="cf-eta">مدة التسليم المتوقعة (نص)</label><input id="cf-eta" value="${esc(AD.cfg.eta||"5 إلى 10 دقائق")}" maxlength="40"><label>أوقات العمل بتوقيت بغداد (ساعة من 0 إلى 23)</label><div class="sr"><input id="cf-open" type="number" min="0" max="23" value="${esc(AD.cfg.open||"9")}" placeholder="يبدأ"><input id="cf-close" type="number" min="0" max="23" value="${esc(AD.cfg.close||"1")}" placeholder="ينتهي"></div><label>ظهور أزرار التواصل للزبون بعد كم دقيقة (زر واتساب صغير ← الزرّان مع الجملة)</label><div class="sr"><input id="cf-tmid" type="number" min="1" max="240" value="${esc(AD.cfg.t_mid||"15")}" placeholder="زر واتساب"><input id="cf-tlate" type="number" min="2" max="720" value="${esc(AD.cfg.t_late||"60")}" placeholder="الزرّان"></div></div><button class="btn" onclick="saveSettings()">حفظ الإعدادات</button>`}
 async function delPay(id){if(!confirm("حذف وسيلة الدفع؟"))return;try{await api("/rest/v1/pay_methods?id=eq."+id,{method:"DELETE",headers:{Prefer:"return=minimal"},admin:true});toast("تم الحذف");await reloadAdmin()}catch(e){toast(admErr(e))}}
 async function saveSettings(){
   const jobs=[],P={Prefer:"return=minimal"};
@@ -791,7 +795,9 @@ async function saveSettings(){
   if(!sup.length||sup.some(n=>!/^07\d{9}$/.test(n)))return toast("أرقام الدعم غير صحيحة");
   const op=parseInt(ar2en($("cf-open").value),10),cl=parseInt(ar2en($("cf-close").value),10),eta=$("cf-eta").value.trim();
   if(!(op>=0&&op<=23&&cl>=0&&cl<=23)||!eta)return toast("أوقات العمل أو مدة التسليم غير صحيحة");
-  jobs.push(api("/rest/v1/config?on_conflict=key",{method:"POST",body:[{key:"wa",value:wa},{key:"sup",value:sup.join(",")},{key:"eta",value:eta},{key:"open",value:String(op)},{key:"close",value:String(cl)}],headers:{Prefer:"resolution=merge-duplicates,return=minimal"},admin:true}));
+  const tm=parseInt(ar2en($("cf-tmid").value),10),tl=parseInt(ar2en($("cf-tlate").value),10);
+  if(!(tm>=1&&tm<=240&&tl>=2&&tl<=720&&tl>tm))return toast("أوقات ظهور أزرار التواصل غير صحيحة (الثاني لازم يكون أكبر من الأول)");
+  jobs.push(api("/rest/v1/config?on_conflict=key",{method:"POST",body:[{key:"wa",value:wa},{key:"sup",value:sup.join(",")},{key:"eta",value:eta},{key:"open",value:String(op)},{key:"close",value:String(cl)},{key:"t_mid",value:String(tm)},{key:"t_late",value:String(tl)}],headers:{Prefer:"resolution=merge-duplicates,return=minimal"},admin:true}));
   try{await Promise.all(jobs);toast("تم الحفظ ✅");await reloadAdmin()}catch(e){toast(admErr(e))}}
 
 
