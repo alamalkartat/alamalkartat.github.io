@@ -434,6 +434,9 @@ async function applyPromo(){
 const count=()=>cart.reduce((s,l)=>s+l.q,0);
 const SUP=()=>((CAT&&CAT.config&&CAT.config.sup)||"").split(",").map(s=>s.trim()).filter(Boolean);
 const CFGV=(k,d)=>{const v=CAT&&CAT.config&&CAT.config[k];return v===undefined||v===""?d:v};
+const PAUSED=()=>String(CFGV("pause","0"))==="1";
+const pauseMsg=()=>CFGV("pause_msg","المتجر تحت الصيانة لإضافة خدمات جديدة، نعود قريباً بإذن الله.");
+const pauseNote=()=>`<div class="note" style="border-inline-start-color:var(--bad)"><b>🛠️ المتجر تحت الصيانة</b><div class="mut" style="font-size:14px;margin-top:4px">${esc(pauseMsg())}</div></div>`;
 const fmtH=h=>h===0?"12 منتصف الليل":h<5?h+" ليلاً":h<12?h+" صباحاً":h===12?"12 ظهراً":h<18?(h-12)+" عصراً":(h-12)+" مساءً";
 const hoursText=()=>"من "+fmtH(+CFGV("open",9))+" إلى "+fmtH(+CFGV("close",1));
 const etaText=()=>CFGV("eta","5 إلى 10 دقائق");
@@ -509,6 +512,7 @@ function shareSite(){
   openLink("https://wa.me/?text="+encodeURIComponent(text+"\n"+url));
 }
 function reorder(id){
+  if(PAUSED())return toast(pauseMsg());
   const o=orders.find(x=>x.id===id);if(!o||!CAT)return toast("تعذّر تحميل الكارتات، جرّب بعد قليل");
   let ok=0,miss=0;
   for(const x of o.items){
@@ -538,7 +542,7 @@ function brandPage(id){
   if(!CAT)return noCat();const b=findBrand(id);if(!b)return home();
   return hdr(esc(b.name),"home")+art(b,1)+(b.note?`<div class="note" style="margin-top:12px">${esc(b.note)}</div>`:"")+`<p class="mut" style="margin:12px 0">اختر الفئة التي تريدها.</p>`+b.denoms.map(d=>`<div class="row"><div><b>${esc(d.label)}</b><div class="price">${priceH(d)}</div>${inCartTxt(d.id)}</div>${d.ok?`<button class="btn sm" onclick="add(${d.id})">أضف للسلة</button>`:'<span class="mut">غير متوفر حالياً</span>'}</div>`).join("")}
 const inCartTxt=id=>{const l=cart.find(x=>x.d===id);return l?`<div class="mut">في السلة: ${l.q}</div>`:""};
-function add(id){const d=denom(id);if(!d||!d.ok)return toast("غير متوفر حالياً");const l=cart.find(x=>x.d===id);l?l.q=Math.min(20,l.q+1):cart.push({d:id,q:1,b:d.brand.id,l:d.label});saveCart();toast("أضيف إلى السلة");if(route().startsWith("b-")){const y=scrollY;render();scrollTo(0,y)}else nav()}
+function add(id){if(PAUSED())return toast(pauseMsg());const d=denom(id);if(!d||!d.ok)return toast("غير متوفر حالياً");const l=cart.find(x=>x.d===id);l?l.q=Math.min(20,l.q+1):cart.push({d:id,q:1,b:d.brand.id,l:d.label});saveCart();toast("أضيف إلى السلة");if(route().startsWith("b-")){const y=scrollY;render();scrollTo(0,y)}else nav()}
 function chg(id,k){const l=cart.find(x=>x.d===id);if(!l)return;l.q=Math.min(20,l.q+k);if(l.q<1)cart=cart.filter(x=>x!==l);saveCart();render()}
 function cartV(){
   if(!CAT)return noCat();
@@ -547,7 +551,7 @@ function cartV(){
 const copyBtn=n=>`<button class="btn alt sm" type="button" data-c="${esc(n)}" onclick="cp(this.dataset.c)">نسخ الرقم</button>`;
 const payNote=(p,t)=>isBal(p.name)?`حوّل رصيداً بقيمة <b>${fmt(payAmt(t,p.name))}</b> إلى رقم <b>${esc(BAL_NET(p.name))}</b>:<div class="code" style="margin:8px 0">${esc(p.number)}</div>${copyBtn(p.number)}<p style="margin-top:8px">سعر الدفع بالرصيد أعلى من السعر العادي. بعد التحويل أرفق صورة التحويل بالأسفل، واكتب الرقم الذي أرسلت منه الرصيد. بعد التحقق يظهر لك الكود في صفحة "طلباتي".</p>`:`حوّل المبلغ إلى <b>${esc(p.name)}</b> على الرقم:<div class="code" style="margin:8px 0">${esc(p.number)}</div>${copyBtn(p.number)}<p style="margin-top:8px">ثم اكتب رقم العملية بالأسفل وأرفق صورة الإيصال. بعد تأكيد الدفع يظهر لك الكود تلقائياً في صفحة "طلباتي".</p>`;
 function checkout(){
-  if(!CAT)return noCat();if(!cart.length)return cartV();
+  if(!CAT)return noCat();if(PAUSED())return hdr("إتمام الطلب","cart")+'<div class="empty">الطلبات متوقفة مؤقتاً بسبب الصيانة.</div><button class="btn" onclick="go(\'home\')">رجوع للرئيسية</button>';if(!cart.length)return cartV();
   const P=payList();if(!CAT.pay.length)return hdr("إتمام الطلب","cart")+'<div class="empty">لا توجد وسائل دفع حالياً. تواصل مع الدعم.</div>';
   const sel=P.some(p=>p.name===lsGet("pm",""))?lsGet("pm",""):P[0].name,cur=P.find(p=>p.name===sel);
   return hdr("إتمام الطلب","cart")+etaNote()+`<div class="card"><b>المبلغ المطلوب: <span class="price" id="amt">${fmt(payAmt(ctotal(),sel))}</span></b></div>
@@ -564,6 +568,7 @@ function pn(){const v=(document.querySelector('input[name="pm"]:checked')||{}).v
   $("txl").textContent=b?"الرقم الذي أرسلت منه الرصيد":"رقم الحساب المصرفي أو رقم الهاتف الذي أرسلت المبلغ منه";tx.placeholder=b?"07xxxxxxxxx":"اكتب هنا رقم الحساب المصرفي او رقم الهاتف الذي ارسلت المبلغ منه";tx.inputMode=b?"numeric":"text";
   $("rcl").textContent=b?"صورة تحويل الرصيد (مطلوبة)":"صورة الإيصال (اختيارية)"}
 async function order(){
+  if(PAUSED())return toast(pauseMsg());
   const ct=ar2en($("ct").value.trim()),tx=ar2en($("tx").value.trim()),pm=(document.querySelector('input[name="pm"]:checked')||{}).value;
   if(!/^(07\d{9}|[^\s@]+@[^\s@]+\.[^\s@]{2,})$/.test(ct))return toast("اكتب رقم هاتف صحيح (07xxxxxxxxx) أو بريداً صحيحاً");
   const gid=needsGid()?ar2en(($("gid")||{value:""}).value).replace(/\s/g,""):"";
@@ -781,6 +786,7 @@ async function addDenom(bid){
   try{await api("/rest/v1/denoms",{method:"POST",body:{brand_id:bid,label:l,price:p,sort},headers:{Prefer:"return=minimal"},admin:true});toast("تمت إضافة الفئة");await reloadAdmin()}catch(e){toast(admErr(e))}}
 function admSettings(){
   return `<div class="card"><b>وسائل الدفع</b>${AD.pay.map(p=>`<div class="sr"><input id="pmn-${p.id}" value="${esc(p.name)}" maxlength="30"><input id="pmv-${p.id}" dir="ltr" value="${esc(p.number)}" maxlength="30"><label class="mut"><input type="checkbox" id="pma-${p.id}" ${p.active?"checked":""}>فعّال</label><button class="btn alt sm" onclick="delPay(${p.id})">حذف</button></div>`).join("")}<div class="sr"><input id="pmn-new" placeholder="وسيلة جديدة" maxlength="30"><input id="pmv-new" dir="ltr" placeholder="الرقم" maxlength="30"></div></div>
+<div class="card"><b>🛠️ وضع الصيانة</b><label class="mut"><input type="checkbox" id="cf-pause" ${AD.cfg.pause==="1"?"checked":""}>إيقاف استقبال الطلبات (صيانة)</label><label for="cf-pmsg">الرسالة التي تظهر للزبائن</label><input id="cf-pmsg" maxlength="150" value="${esc(AD.cfg.pause_msg||"المتجر تحت الصيانة لإضافة خدمات جديدة، نعود قريباً بإذن الله.")}"></div>
 <div class="card"><label for="cf-wa">رقم واتساب الإشعارات (يظهر للزبون في زر "أبلغ المتجر")</label><input id="cf-wa" dir="ltr" value="${esc(AD.cfg.wa||"")}"><label for="cf-sup">أرقام الدعم (افصل بينها بفاصلة)</label><input id="cf-sup" dir="ltr" value="${esc(AD.cfg.sup||"")}"><label for="cf-eta">مدة التسليم المتوقعة (نص)</label><input id="cf-eta" value="${esc(AD.cfg.eta||"5 إلى 10 دقائق")}" maxlength="40"><label>أوقات العمل بتوقيت بغداد (ساعة من 0 إلى 23)</label><div class="sr"><input id="cf-open" type="number" min="0" max="23" value="${esc(AD.cfg.open||"9")}" placeholder="يبدأ"><input id="cf-close" type="number" min="0" max="23" value="${esc(AD.cfg.close||"1")}" placeholder="ينتهي"></div><label>ظهور أزرار التواصل للزبون بعد كم دقيقة (زر واتساب صغير ← الزرّان مع الجملة)</label><div class="sr"><input id="cf-tmid" type="number" min="1" max="240" value="${esc(AD.cfg.t_mid||"15")}" placeholder="زر واتساب"><input id="cf-tlate" type="number" min="2" max="720" value="${esc(AD.cfg.t_late||"60")}" placeholder="الزرّان"></div></div><button class="btn" onclick="saveSettings()">حفظ الإعدادات</button>`}
 async function delPay(id){if(!confirm("حذف وسيلة الدفع؟"))return;try{await api("/rest/v1/pay_methods?id=eq."+id,{method:"DELETE",headers:{Prefer:"return=minimal"},admin:true});toast("تم الحذف");await reloadAdmin()}catch(e){toast(admErr(e))}}
 async function saveSettings(){
@@ -797,7 +803,7 @@ async function saveSettings(){
   if(!(op>=0&&op<=23&&cl>=0&&cl<=23)||!eta)return toast("أوقات العمل أو مدة التسليم غير صحيحة");
   const tm=parseInt(ar2en($("cf-tmid").value),10),tl=parseInt(ar2en($("cf-tlate").value),10);
   if(!(tm>=1&&tm<=240&&tl>=2&&tl<=720&&tl>tm))return toast("أوقات ظهور أزرار التواصل غير صحيحة (الثاني لازم يكون أكبر من الأول)");
-  jobs.push(api("/rest/v1/config?on_conflict=key",{method:"POST",body:[{key:"wa",value:wa},{key:"sup",value:sup.join(",")},{key:"eta",value:eta},{key:"open",value:String(op)},{key:"close",value:String(cl)},{key:"t_mid",value:String(tm)},{key:"t_late",value:String(tl)}],headers:{Prefer:"resolution=merge-duplicates,return=minimal"},admin:true}));
+  jobs.push(api("/rest/v1/config?on_conflict=key",{method:"POST",body:[{key:"wa",value:wa},{key:"sup",value:sup.join(",")},{key:"eta",value:eta},{key:"open",value:String(op)},{key:"close",value:String(cl)},{key:"t_mid",value:String(tm)},{key:"t_late",value:String(tl)},{key:"pause",value:$("cf-pause").checked?"1":"0"},{key:"pause_msg",value:$("cf-pmsg").value.trim()||"المتجر تحت الصيانة لإضافة خدمات جديدة، نعود قريباً بإذن الله."}],headers:{Prefer:"resolution=merge-duplicates,return=minimal"},admin:true}));
   try{await Promise.all(jobs);toast("تم الحفظ ✅");await reloadAdmin()}catch(e){toast(admErr(e))}}
 
 
@@ -847,7 +853,7 @@ async function undoDisc(){
 async function render(){
   const h=route();stopPoll();if(h!=="admin")stopAdminPoll();
   try{
-    $("app").innerHTML=h.startsWith("b-")?brandPage(h.slice(2)):({home,cart:cartV,checkout,orders:ordersV,support,terms,admin:adminV}[h]||home)();
+    $("app").innerHTML=(PAUSED()&&h!=="admin"?pauseNote():"")+(h.startsWith("b-")?brandPage(h.slice(2)):({home,cart:cartV,checkout,orders:ordersV,support,terms,admin:adminV}[h]||home)());
     nav();
     if(h!=="admin"&&!FRESH)startCat();
     if(h==="home"){applyF();loadOffers()}
