@@ -1168,26 +1168,39 @@ function walkTo(e,x,sec){
  e.classList.toggle("flip",x<old);e.classList.add("walk");e.style.left=x+"px";
  clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("walk"),sec*1000)}
 const park=()=>/^(cart|checkout)$/.test(rt());
-/* تطلع بعد 10 ثواني ← تسأل ← تروح وتجي مرتين ← تنام وتغمز */
+/* بعد 10 ثواني تطلع من صندوق طلباتي ← تقف يسار ← تسأل «هل تحتاج إلى مساعدة؟» ← تنام */
 let st="wait",step=0,nextAt=Date.now()+10000,hole=null;
+/* هدوء: القطة تقدّم نفسها مرة وحدة فقط؛ بعدها (أو لو عنده طلبات سابقة، أو اختار إخفاءها، أو الحركة مخفّفة) تبقى نايمة بالزاوية */
+const OFFK="cat_off",SEENK="cat_seen";
+let OFF=S(()=>lsGet(OFFK,false),false),QUIET=false;
+const wantQuiet=()=>OFF||S(()=>lsGet(SEENK,false),false)||S(()=>orders.length>0,false)||matchMedia("(prefers-reduced-motion:reduce)").matches;
 function hideTip(){if(tip){tip.remove();tip=0}}
 function moveTo(x){const sec=Math.max(.6,Math.abs(x-fab.getBoundingClientRect().left)/80);fab.style.transitionDuration=sec+"s";walkTo(fab,x,sec);return sec*1000}
 function sleep(){st="sleep";step=0;hideTip();fab.classList.remove("walk","flip","winking","out");fab.classList.add("sleep");fab.style.transitionDuration="0s";fab.style.left="4px";nextAt=Date.now()+6000}
 function care(){
  const p=park(),now=Date.now(),busy=G||rt()==="admin"||pn.classList.contains("show")||document.body.classList.contains("typing");
  fab.classList.toggle("park",p);
+ if(QUIET||OFF){if(st!=="sleep"){hideTip();if(hole)hole.remove(),hole=null;sleep()}fab.classList.remove("hid");return}
  if(p||busy){hideTip();if(hole)hole.remove(),hole=null;
   if(st==="wait"){if(p&&now>=nextAt)fab.classList.remove("hid"),sleep()}else if(st!=="sleep")sleep();
   if(p)fab.style.left="4px";
   if(st!=="sleep"||busy)return}
  if(now<nextAt)return;
- if(st==="wait"){st="out";hole=el("div","cg-hole");document.body.appendChild(hole);fab.style.left="4px";fab.classList.remove("hid");fab.classList.add("out");nextAt=now+1500}
- else if(st==="out"){st="ask";fab.classList.remove("out");if(hole)hole.remove(),hole=null;
-  tip=el("div","cg-tip","هلا 👋 تحتاج مساعدة؟ اضغط عليّه وأنا أعلّمك 🐾");tip.onclick=openP;document.body.appendChild(tip);nextAt=now+5000}
- else if(st==="ask"){st="walk";step=0;hideTip();nextAt=now}
- else if(st==="walk"){
-  if(step===4||matchMedia("(prefers-reduced-motion:reduce)").matches)return sleep();
-  nextAt=now+moveTo(step++%2?4:Math.max(4,document.documentElement.clientWidth-62))+300}
+ if(st==="wait"&&rt()!=="home"){nextAt=now+3000;return}
+ if(st==="wait"){st="out";S(()=>lsSet(SEENK,true));
+  /* تطلع من صندوق «طلباتي» 📦 بالقائمة السفلية */
+  const ob=q('nav a[href="#orders"]'),r=ob&&ob.getBoundingClientRect(),cx=r&&r.width?r.left+r.width/2:35;
+  hole=el("div","cg-hole");document.body.appendChild(hole);
+  hole.style.left=Math.max(0,cx-hole.offsetWidth/2)+"px";
+  fab.style.transitionDuration="0s";fab.classList.remove("walk","flip","sleep","winking");
+  fab.style.left=Math.max(0,cx-fab.offsetWidth/2)+"px";
+  fab.classList.remove("hid");fab.classList.add("out");nextAt=now+1500}
+ else if(st==="out"){st="go";fab.classList.remove("out");if(hole)hole.remove(),hole=null;
+  /* تمشي للجهة اليسرى */
+  nextAt=now+(matchMedia("(prefers-reduced-motion:reduce)").matches?(fab.style.transitionDuration="0s",fab.style.left="4px",0):moveTo(4))+200}
+ else if(st==="go"){st="ask";
+  tip=el("div","cg-tip","هل تحتاج إلى مساعدة؟ 😺");tip.onclick=openP;document.body.appendChild(tip);nextAt=now+4500}
+ else if(st==="ask"){hideTip();return sleep()}
  else{const w=fab.classList.contains("sleep");fab.classList.toggle("sleep",!w);fab.classList.toggle("winking",w);nextAt=now+(w?3000:6000)}
 }
 
@@ -1201,10 +1214,15 @@ function init(){
  pn.querySelector(".cg-h button").onclick=closeP;pn.querySelector(".cg-f button").onclick=send;
  inp.addEventListener("keydown",e=>{if(e.key==="Enter")send()});
  gb=el("div","cg-g");gb.style.display="none";gb.setAttribute("role","status");rg=el("div","cg-r");rg.style.display="none";wk=el("div","cg-w",WALK());
+ const ob=el("button","","");ob.type="button";ob.style.cssText="background:none;border:0;color:var(--mut);font:inherit;font-size:12px;padding:6px 12px;cursor:pointer;width:100%;text-align:center";
+ const obT=()=>{ob.textContent=OFF?"😺 رجّع القطة تطلع":"🙈 لا تظهر القطة بعد اليوم"};obT();
+ ob.onclick=()=>{OFF=!OFF;S(()=>lsSet(OFFK,OFF));obT();if(OFF){hideTip();closeP();toast("تمام، القطة ما راح تطلع مرة ثانية")}else toast("رجعت القطة 😺")};
+ pn.insertBefore(ob,pn.querySelector(".cg-f"));
+ QUIET=wantQuiet();
  document.body.append(fab,bd,pn,gb,rg,wk);
  document.addEventListener("focusin",e=>{if(e.target.matches("input,textarea,select"))document.body.classList.add("typing")});
  document.addEventListener("focusout",()=>document.body.classList.remove("typing"));
- setInterval(()=>{care();tick();if(!G)fab.style.display=rt()==="admin"?"none":"";if(rt()==="admin"&&tip)tip.remove(),tip=0},350);
+ setInterval(()=>{if(document.hidden)return;care();tick();if(!G)fab.style.display=rt()==="admin"?"none":"";if(rt()==="admin"&&tip)tip.remove(),tip=0},350);
  addEventListener("scroll",()=>G&&tick(),{passive:true});addEventListener("resize",()=>G&&tick());
  addEventListener("hashchange",()=>{if(G){last="";G.sub=0;setTimeout(tick,60)}});
  document.addEventListener("change",e=>{if(!G||rt()!=="checkout")return;const s=subs(),u=s[G.sub];if(u&&u.id!=="pc"&&u.ok&&(u.el===e.target||u.el.contains(e.target))&&u.ok())sub(1)});
