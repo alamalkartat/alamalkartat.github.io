@@ -407,11 +407,21 @@ async function loadOffers(){try{const r=await api("/rest/v1/offers?select=id,tit
 const brandsList=()=>CAT?CAT.brands:[];
 const findBrand=id=>brandsList().find(b=>b.id===id);
 function denom(id){for(const b of brandsList())for(const d of b.denoms)if(d.id===id)return Object.assign({brand:b},d)}
-function fixCart(){cart=cart.filter(l=>{const d=denom(l.d);return d&&d.ok&&l.q>0&&(!l.l||(d.label===l.l&&d.brand.id===l.b))}).map(l=>({d:l.d,q:Math.min(20,l.q),b:l.b,l:l.l}));saveCart()}
+function fixCart(){cart=cart.filter(l=>{const d=denom(l.d);return d&&d.ok&&l.q>0&&(!l.l||(d.label===l.l&&d.brand.id===l.b))}).map(l=>({d:l.d,q:Math.min(maxFor(l.d),l.q),b:l.b,l:l.l}));saveCart()}
 let DISC=lsGet("disc",{});
+/* ---------- حدود الكمية بالطلب ---------- */
+let LIMS=lsGet("lims",{m:20,t:0,p:{}}),LX=null;
+const maxFor=id=>{const v=+(LIMS.p||{})[id],g=+LIMS.m;return Math.max(1,Math.min(99,v>0?v:(g>0?g:20)))};
+const totMax=()=>(+LIMS.t>0?+LIMS.t:0);
+const limMsg=id=>"الحد الأقصى لهذه الفئة بالطلب الواحد: "+maxFor(id)+". للكميات الأكبر تواصل معنا عبر واتساب.";
+const totMsg=()=>"الحد الأقصى لمجموع البطاقات بالطلب الواحد: "+totMax()+". للكميات الأكبر تواصل معنا عبر واتساب.";
+function applyLims(src){let p={};try{p=JSON.parse(src.qmax||"{}")||{}}catch(e){}LIMS={m:parseInt(src.max_qty,10)||20,t:parseInt(src.tot_qty,10)||0,p};lsSet("lims",LIMS)}
+/* الكود المُسلَّم: قد يحمل اسم الفئة بصيغة «الاسم ⟫ الكود» لتمييز الأكواد */
+const pc=c=>{const s=String(c&&c.code!=null?c.code:c),i=s.indexOf(" ⟫ ");return i>0?{n:s.slice(0,i).trim(),code:s.slice(i+3).trim()}:{n:(c&&c.n)||"",code:s}};
 async function loadCat(){
+  const lp=rpc("get_limits").then(x=>{LX=x?(typeof x==="string"?JSON.parse(x):x):{}}).catch(()=>{});
   const dp=rpc("get_disc").then(x=>{DISC=x?(typeof x==="string"?JSON.parse(x):x):{};lsSet("disc",DISC)}).catch(()=>{});
-  try{CAT=await rpc("get_catalog");await dp;FRESH=true;CATERR=false;setDown(false);lsSet("cat",CAT);fixCart()}catch(e){CATERR=!CAT;setDown(true)}}
+  try{CAT=await rpc("get_catalog");await dp;await lp;{const src=Object.assign({},(CAT&&CAT.config)||{},LX||{});if(LX||src.max_qty!==undefined||src.qmax!==undefined||src.tot_qty!==undefined)applyLims(src)}FRESH=true;CATERR=false;setDown(false);lsSet("cat",CAT);fixCart()}catch(e){CATERR=!CAT;setDown(true)}}
 const priceH=d=>{const o=DISC&&DISC[d.id];return o&&o.d===d.price&&o.o>o.d?`<s class="mut" style="font-weight:400">${fmt(o.o)}</s> ${fmt(d.price)}`:fmt(d.price)};
 let CATT=0,DOWN=false;
 function dbMsg(){return navigator.onLine===false?"لا يوجد اتصال بالإنترنت. تأكد من اتصالك ثم حاول مرة أخرى.":"المتجر تحت الصيانة مؤقتاً، وقد لا تكون الأسعار محدّثة. حاول بعد قليل."}
@@ -517,7 +527,7 @@ function reorder(id){
   let ok=0,miss=0;
   for(const x of o.items){
     let d=null;for(const b of brandsList())for(const dd of b.denoms)if(b.name+" "+dd.label===x.n)d=denom(dd.id);
-    if(d&&d.ok){const q=Math.min(20,Math.max(1,+x.q||1)),l=cart.find(c=>c.d===d.id);l?l.q=Math.min(20,l.q+q):cart.push({d:d.id,q,b:d.brand.id,l:d.label});ok++}else miss++;
+    if(d&&d.ok){const q=Math.min(maxFor(d.id),Math.max(1,+x.q||1)),l=cart.find(c=>c.d===d.id);l?l.q=Math.min(maxFor(d.id),l.q+q):cart.push({d:d.id,q,b:d.brand.id,l:d.label});ok++}else miss++;
   }
   if(!ok)return toast("هذي الفئة غير متوفرة حالياً");
   saveCart();toast(miss?"أضيفت الأصناف المتوفرة، وبعضها غير متوفر":"أضيف إلى السلة");go("cart");
@@ -542,12 +552,12 @@ function brandPage(id){
   if(!CAT)return noCat();const b=findBrand(id);if(!b)return home();
   return hdr(esc(b.name),"home")+art(b,1)+(b.note?`<div class="note" style="margin-top:12px">${esc(b.note)}</div>`:"")+`<p class="mut" style="margin:12px 0">اختر الفئة التي تريدها.</p>`+b.denoms.map(d=>`<div class="row"><div><b>${esc(d.label)}</b><div class="price">${priceH(d)}</div>${inCartTxt(d.id)}</div>${d.ok?`<button class="btn sm" onclick="add(${d.id})">أضف للسلة</button>`:'<span class="mut">غير متوفر حالياً</span>'}</div>`).join("")}
 const inCartTxt=id=>{const l=cart.find(x=>x.d===id);return l?`<div class="mut">في السلة: ${l.q}</div>`:""};
-function add(id){if(PAUSED())return toast(pauseMsg());const d=denom(id);if(!d||!d.ok)return toast("غير متوفر حالياً");const l=cart.find(x=>x.d===id);l?l.q=Math.min(20,l.q+1):cart.push({d:id,q:1,b:d.brand.id,l:d.label});saveCart();toast("أضيف إلى السلة");if(route().startsWith("b-")){const y=scrollY;render();scrollTo(0,y)}else nav()}
-function chg(id,k){const l=cart.find(x=>x.d===id);if(!l)return;l.q=Math.min(20,l.q+k);if(l.q<1)cart=cart.filter(x=>x!==l);saveCart();render()}
+function add(id){if(PAUSED())return toast(pauseMsg());const d=denom(id);if(!d||!d.ok)return toast("غير متوفر حالياً");const l=cart.find(x=>x.d===id);if(l&&l.q>=maxFor(id))return toast(limMsg(id));if(totMax()&&count()>=totMax())return toast(totMsg());l?l.q++:cart.push({d:id,q:1,b:d.brand.id,l:d.label});saveCart();toast("أضيف إلى السلة");if(route().startsWith("b-")){const y=scrollY;render();scrollTo(0,y)}else nav()}
+function chg(id,k){const l=cart.find(x=>x.d===id);if(!l)return;if(k>0){if(l.q>=maxFor(id))return toast(limMsg(id));if(totMax()&&count()>=totMax())return toast(totMsg())}l.q=l.q+k;if(l.q<1)cart=cart.filter(x=>x!==l);saveCart();render()}
 function cartV(){
   if(!CAT)return noCat();
   if(!cart.length)return hdr("السلة")+'<div class="empty">السلة فارغة.<br>اختر كارتاً من الرئيسية.</div><button class="btn" onclick="go(\'home\')">تصفح الكارتات</button>';
-  return hdr("السلة")+cart.map(l=>{const d=denom(l.d);if(!d)return"";return `<div class="row"><div><b>${esc(d.brand.name)} ${esc(d.label)}</b><div class="price">${fmt(d.price*l.q)}</div></div><div class="qty"><button aria-label="زيادة" onclick="chg(${l.d},1)">+</button><b>${l.q}</b><button aria-label="إنقاص" onclick="chg(${l.d},-1)">−</button></div></div>`}).join("")+`<div class="row"><b>المجموع</b><span class="price">${fmt(total())}</span></div><button class="btn" onclick="go('checkout')">إتمام الطلب</button>`}
+  return hdr("السلة")+cart.map(l=>{const d=denom(l.d);if(!d)return"";return `<div class="row"><div><b>${esc(d.brand.name)} ${esc(d.label)}</b><div class="price">${fmt(d.price*l.q)}</div>${maxFor(l.d)<20?`<div class="mut">أقصى عدد بالطلب: ${maxFor(l.d)}</div>`:""}</div><div class="qty"><button aria-label="زيادة" onclick="chg(${l.d},1)">+</button><b>${l.q}</b><button aria-label="إنقاص" onclick="chg(${l.d},-1)">−</button></div></div>`}).join("")+(totMax()?`<div class="note">الحد الأقصى لمجموع البطاقات بالطلب الواحد: ${totMax()} (عندك الآن ${count()})</div>`:"")+`<div class="row"><b>المجموع</b><span class="price">${fmt(total())}</span></div><button class="btn" onclick="go('checkout')">إتمام الطلب</button>`}
 const copyBtn=n=>`<button class="btn alt sm" type="button" data-c="${esc(n)}" onclick="cp(this.dataset.c)">نسخ الرقم</button>`;
 const payNote=(p,t)=>isBal(p.name)?`حوّل رصيداً بقيمة <b>${fmt(payAmt(t,p.name))}</b> إلى رقم <b>${esc(BAL_NET(p.name))}</b>:<div class="code" style="margin:8px 0">${esc(p.number)}</div>${copyBtn(p.number)}<p style="margin-top:8px">سعر الدفع بالرصيد أعلى من السعر العادي. بعد التحويل أرفق صورة التحويل بالأسفل، واكتب الرقم الذي أرسلت منه الرصيد. بعد التحقق يظهر لك الكود في صفحة "طلباتي".</p>`:`حوّل المبلغ إلى <b>${esc(p.name)}</b> على الرقم:<div class="code" style="margin:8px 0">${esc(p.number)}</div>${copyBtn(p.number)}<p style="margin-top:8px">ثم اكتب رقم العملية بالأسفل وأرفق صورة الإيصال. بعد تأكيد الدفع يظهر لك الكود تلقائياً في صفحة "طلباتي".</p>`;
 function checkout(){
@@ -578,6 +588,7 @@ async function order(){
   else if(!/^[A-Za-z0-9\-]{4,30}$/.test(tx))return toast("رقم الحساب أو الهاتف غير صحيح (4 إلى 30 خانة، أرقام وحروف إنجليزية)");
   if(file&&!/^image\//.test(file.type))return toast("الملف المرفق ليس صورة");
   if(!FRESH){toast("جارٍ تحديث الأسعار…");await loadCat();if(!FRESH)return toast(DOWN?dbMsg():"تعذّر تحديث الأسعار، تحقق من الإنترنت");const kp={ct:$("ct").value,tx:$("tx").value,gid:($("gid")||{}).value};render();for(const k in kp){const e=$(k);if(e&&kp[k]!==undefined)e.value=kp[k]}const rd=[...document.querySelectorAll('input[name="pm"]')].find(x=>x.value===pm);if(rd){rd.checked=true;pn()}return toast("تم تحديث الأسعار، راجع المبلغ ثم أكّد الطلب")}
+  {const bad=cart.find(l=>l.q>maxFor(l.d));if(bad)return toast(limMsg(bad.d));if(totMax()&&count()>totMax())return toast(totMsg())}
   if(order.busy)return;order.busy=true;$("ob").disabled=true;$("ob").textContent="جارٍ إرسال الطلب…";
   try{
     let blob=null;if(file){try{blob=await shrink(file)}catch(e){return toast("تعذّر قراءة الصورة، جرّب صورة أخرى")}}
@@ -612,7 +623,7 @@ ${o.gid?`<p class="mut" style="margin-top:6px">آيدي اللعبة: <b dir="lt
 ${o.status!=="cancelled"?trk(o):""}
 ${o.status==="processing"?liveBox(o):""}
 ${done&&fx?'<div class="bigtick">✓</div>':""}
-${done&&o.codes?o.codes.map(c=>`<p class="mut">${esc(c.n)}:</p><div class="code">${esc(c.code)}</div><button class="btn alt sm" style="margin-top:6px" data-c="${esc(c.code)}" onclick="cp(this.dataset.c)">نسخ الكود</button>`).join(""):""}${done?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" onclick="reorder(${jq(o.id)})">🔁 اطلب نفس الكارت مرة ثانية</button><button class="btn alt sm" onclick="shareSite()">🔗 شارك الموقع</button></div>`:""}</div>`}
+${done&&o.codes?o.codes.map(c=>{const x=pc(c);return `<p class="mut"><b>${esc(x.n||"الكود")}</b>:</p><div class="code">${esc(x.code)}</div><button class="btn alt sm" style="margin-top:6px" data-c="${esc(x.code)}" onclick="cp(this.dataset.c)">نسخ الكود</button>`}).join(""):""}${done?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" onclick="reorder(${jq(o.id)})">🔁 اطلب نفس الكارت مرة ثانية</button><button class="btn alt sm" onclick="shareSite()">🔗 شارك الموقع</button></div>`:""}</div>`}
 const olist=()=>orders.length?orders.map(ocard).join(""):'<div class="empty">لا توجد طلبات بعد.</div>';
 function ordersV(){
   const last=orders.find(o=>o.id===LAST&&o.status==="processing");
@@ -638,7 +649,7 @@ async function track(){
   const id=ar2en($("tk-id").value).trim().toUpperCase(),pin=normPin($("tk-pin").value),out=$("tk-out");
   if(!id||pin.length<8)return toast("اكتب رقم الطلب ورمز التحقق");
   try{const r=await rpc("get_order",{p_id:id,p_pin:pin});
-    out.innerHTML='<p style="margin-top:8px"><span class="st '+(r.status==="delivered"?"done":r.status==="cancelled"?"cancel":"")+'">'+(ST[r.status]||"")+'</span></p>'+(r.codes?r.codes.map(c=>'<div class="code">'+esc(c.code)+'</div>').join(""):"")}
+    out.innerHTML='<p style="margin-top:8px"><span class="st '+(r.status==="delivered"?"done":r.status==="cancelled"?"cancel":"")+'">'+(ST[r.status]||"")+'</span></p>'+(r.codes?r.codes.map(c=>{const x=pc(c);return (x.n?'<p class="mut"><b>'+esc(x.n)+'</b>:</p>':'')+'<div class="code">'+esc(x.code)+'</div>'}).join(""):"")}
   catch(e){out.innerHTML='<p class="mut" style="margin-top:8px">'+(/not_found/.test(e.message)?"رقم الطلب أو رمز التحقق غير صحيح.":"تعذّر الاتصال، حاول مرة أخرى.")+'</p>'}}
 function support(){
   return hdr("الدعم")+`<div class="card"><b>تواصل معنا عبر واتساب</b><p class="mut">اضغط على الرقم لفتح واتساب:</p>${SUP().map(n=>`<a class="btn" style="margin-top:10px;text-decoration:none" href="https://wa.me/964${esc(n.slice(1))}" target="_blank" rel="noopener noreferrer">واتساب <bdi dir="ltr">${esc(n.slice(0,4))} ${esc(n.slice(4,7))} ${esc(n.slice(7))}</bdi></a>`).join("")}</div>
@@ -721,7 +732,7 @@ function aoCard(o){
 <p class="mut">${esc(new Date(o.created_at).toLocaleString("en-GB"))}</p><p>${o.items.map(x=>esc(x.n)+" ×"+x.q).join("، ")}</p><p class="price">${fmt(balInfo(o).bal?payAmt(o.total,"رصيد"):o.total)}${balInfo(o).bal?` <span class="mut">(السعر الأساسي ${fmt(o.total)})</span>`:""}</p>${o.promo?`<p class="mut">🏷️ كود الخصم: <b dir="ltr">${esc(o.promo)}</b> (خصم ${fmt(o.discount)})</p>`:""}
 <div class="note">الزبون: ${link}<br>الدفع: ${esc(balInfo(o).name)}<br>${balInfo(o).bal?"أُرسل الرصيد من الرقم":"أُرسل المبلغ من الحساب/الهاتف"}: <b dir="ltr">${esc(balInfo(o).sender)}</b>${balInfo(o).gid?`<br>🎮 آيدي اللعبة: <b dir="ltr">${esc(balInfo(o).gid)}</b>`:""}<br><button class="btn alt sm" style="margin-top:6px" onclick="viewReceipt(${jq(o.id)})">🖼 عرض صورة الإيصال</button>${dup.length&&!balInfo(o).bal?`<br><b style="color:var(--bad)">⚠️ رقم العملية مكرر مع الطلب: ${esc(dup.join("، "))}</b>`:""}</div>
 ${o.status==="processing"?`<button class="btn" onclick="confirmOrder(${jq(o.id)})">تأكيد الدفع وتسليم الكود</button>${NEEDMAN[o.id]?`<p class="mut" style="margin:8px 0">لا يوجد مخزون كافٍ. اكتب الأكواد (كود بكل سطر):</p><textarea id="mn-${esc(o.id)}" rows="3" dir="ltr"></textarea><button class="btn" onclick="manualDeliver(${jq(o.id)})">تسليم بكود يدوي</button>`:""}<button class="btn alt" style="margin-top:8px" onclick="cancelOrder(${jq(o.id)})">رفض الطلب</button>`:""}
-${o.status==="delivered"&&o.delivered?`<p class="mut">الأكواد المُسلّمة: ${o.delivered.map(c=>esc(c.code)).join("، ")}</p>`:""}</div>`}
+${o.status==="delivered"&&o.delivered?`<p class="mut">الأكواد المُسلّمة: ${o.delivered.map(c=>{const x=pc(c);return esc((x.n?x.n+": ":"")+x.code)}).join("، ")}</p>`:""}</div>`}
 async function confirmOrder(id){
   if(!confirm("هل تأكدت من وصول المبلغ؟ سيظهر الكود للزبون فوراً.\nرقم الطلب: "+id))return;
   try{await rpc("confirm_order",{p_id:id},true);delete NEEDMAN[id];toast("تم التسليم ✅");await reloadAdmin()}
@@ -786,8 +797,25 @@ async function addDenom(bid){
   try{await api("/rest/v1/denoms",{method:"POST",body:{brand_id:bid,label:l,price:p,sort},headers:{Prefer:"return=minimal"},admin:true});toast("تمت إضافة الفئة");await reloadAdmin()}catch(e){toast(admErr(e))}}
 function admSettings(){
   return `<div class="card"><b>وسائل الدفع</b>${AD.pay.map(p=>`<div class="sr"><input id="pmn-${p.id}" value="${esc(p.name)}" maxlength="30"><input id="pmv-${p.id}" dir="ltr" value="${esc(p.number)}" maxlength="30"><label class="mut"><input type="checkbox" id="pma-${p.id}" ${p.active?"checked":""}>فعّال</label><button class="btn alt sm" onclick="delPay(${p.id})">حذف</button></div>`).join("")}<div class="sr"><input id="pmn-new" placeholder="وسيلة جديدة" maxlength="30"><input id="pmv-new" dir="ltr" placeholder="الرقم" maxlength="30"></div></div>
+${admLimits()}
 <div class="card"><b>🛠️ وضع الصيانة</b><label class="mut"><input type="checkbox" id="cf-pause" ${AD.cfg.pause==="1"?"checked":""}>إيقاف استقبال الطلبات (صيانة)</label><label for="cf-pmsg">الرسالة التي تظهر للزبائن</label><input id="cf-pmsg" maxlength="150" value="${esc(AD.cfg.pause_msg||"المتجر تحت الصيانة لإضافة خدمات جديدة، نعود قريباً بإذن الله.")}"></div>
 <div class="card"><label for="cf-wa">رقم واتساب الإشعارات (يظهر للزبون في زر "أبلغ المتجر")</label><input id="cf-wa" dir="ltr" value="${esc(AD.cfg.wa||"")}"><label for="cf-sup">أرقام الدعم (افصل بينها بفاصلة)</label><input id="cf-sup" dir="ltr" value="${esc(AD.cfg.sup||"")}"><label for="cf-eta">مدة التسليم المتوقعة (نص)</label><input id="cf-eta" value="${esc(AD.cfg.eta||"5 إلى 10 دقائق")}" maxlength="40"><label>أوقات العمل بتوقيت بغداد (ساعة من 0 إلى 23)</label><div class="sr"><input id="cf-open" type="number" min="0" max="23" value="${esc(AD.cfg.open||"9")}" placeholder="يبدأ"><input id="cf-close" type="number" min="0" max="23" value="${esc(AD.cfg.close||"1")}" placeholder="ينتهي"></div><label>ظهور أزرار التواصل للزبون بعد كم دقيقة (زر واتساب صغير ← الزرّان مع الجملة)</label><div class="sr"><input id="cf-tmid" type="number" min="1" max="240" value="${esc(AD.cfg.t_mid||"15")}" placeholder="زر واتساب"><input id="cf-tlate" type="number" min="2" max="720" value="${esc(AD.cfg.t_late||"60")}" placeholder="الزرّان"></div></div><button class="btn" onclick="saveSettings()">حفظ الإعدادات</button>`}
+function admLimits(){
+  const P=(()=>{try{return JSON.parse(AD.cfg.qmax||"{}")||{}}catch(e){return{}}})();
+  const nm=d=>{const b=AD.brands.find(x=>x.id===d.brand_id);return (b?b.name:"")+" - "+d.label};
+  return `<div class="card"><b>🔢 حدود الكمية بالطلب</b><p class="mut" style="margin:4px 0 8px">يمنع الزبون من طلب عدد أكبر من المخزون. اترك الخانة فارغة لاستخدام الحد العام.</p><label for="lm-max">الحد العام لكل فئة بالطلب الواحد</label><input id="lm-max" type="number" min="1" max="99" inputmode="numeric" placeholder="20" value="${esc(AD.cfg.max_qty||"")}"><label for="lm-tot">الحد الأقصى لمجموع البطاقات بالطلب (فارغ = بلا حد)</label><input id="lm-tot" type="number" min="1" max="999" inputmode="numeric" placeholder="بلا حد" value="${esc(AD.cfg.tot_qty||"")}"><label>حد خاص لكل فئة</label>${AD.denoms.map(d=>`<div class="sr"><span style="flex:1">${esc(nm(d))}</span><input id="lm-d-${d.id}" type="number" min="1" max="99" inputmode="numeric" style="width:84px" placeholder="—" value="${P[d.id]||""}"></div>`).join("")}<button class="btn" onclick="saveLimits()">حفظ الحدود</button></div>`}
+async function saveLimits(){
+  const g=ar2en($("lm-max").value.trim()),t=ar2en($("lm-tot").value.trim());
+  const gv=g===""?"":parseInt(g,10),tv=t===""?"":parseInt(t,10);
+  if(gv!==""&&!(gv>=1&&gv<=99))return toast("الحد العام لازم يكون من 1 إلى 99");
+  if(tv!==""&&!(tv>=1&&tv<=999))return toast("حد المجموع غير صحيح");
+  const P={};
+  for(const d of AD.denoms){const e=$("lm-d-"+d.id);if(!e)continue;const v=ar2en(e.value.trim());if(v==="")continue;const n=parseInt(v,10);if(!(n>=1&&n<=99))return toast("حد غير صحيح في إحدى الفئات (من 1 إلى 99)");P[d.id]=n}
+  try{
+    await api("/rest/v1/config?on_conflict=key",{method:"POST",body:[{key:"max_qty",value:String(gv)},{key:"tot_qty",value:String(tv)},{key:"qmax",value:JSON.stringify(P)}],headers:{Prefer:"resolution=merge-duplicates,return=minimal"},admin:true});
+    let ok=true;try{await rpc("get_limits")}catch(e){ok=false}
+    toast(ok?"تم حفظ الحدود ✅":"تم الحفظ، لكن نفّذ ملف limits-setup.sql في Supabase حتى تظهر للزبائن");await reloadAdmin()
+  }catch(e){toast(admErr(e))}}
 async function delPay(id){if(!confirm("حذف وسيلة الدفع؟"))return;try{await api("/rest/v1/pay_methods?id=eq."+id,{method:"DELETE",headers:{Prefer:"return=minimal"},admin:true});toast("تم الحذف");await reloadAdmin()}catch(e){toast(admErr(e))}}
 async function saveSettings(){
   const jobs=[],P={Prefer:"return=minimal"};
