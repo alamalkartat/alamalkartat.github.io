@@ -366,7 +366,7 @@ const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const fmtPin=p=>p.slice(0,5)+"-"+p.slice(5);
 const normPin=s=>ar2en(s).toUpperCase().replace(/[^A-Z0-9]/g,"");
-let SESSION=lsGet("sbs",null),CAT=lsGet("cat",null)||SNAP,FRESH=false,CATP=null,CATERR=false,cart=lsGet("cart2",[]),orders=lsGet("ord2",[]),filter="all",q="",LAST=null,POLL=null,toastT=null,ORDER_POLL_BUSY=false;
+let US=lsGet("usess",null),WL=null,WPUB=lsGet("wpub",{on:false,min:5000,max:500000}),SESSION=lsGet("sbs",null),CAT=lsGet("cat",null)||SNAP,FRESH=false,CATP=null,CATERR=false,cart=lsGet("cart2",[]),orders=lsGet("ord2",[]),filter="all",q="",LAST=null,POLL=null,toastT=null,ORDER_POLL_BUSY=false;
 
 const saveCart=()=>lsSet("cart2",cart),saveOrders=()=>lsSet("ord2",orders.slice(0,30));
 function applyTheme(mode,keep=true){
@@ -385,17 +385,18 @@ function toggleTheme(){applyTheme(document.documentElement.dataset.theme==="dark
 
 /* ---------- الاتصال بقاعدة البيانات ---------- */
 async function api(path,o={}){
-  const {method="GET",body,headers={},admin=false}=o;
+  const {method="GET",body,headers={},admin=false,user=false}=o;
   const h=Object.assign({apikey:SB_KEY,"Content-Type":"application/json"},headers);
-  if(admin&&SESSION)h.Authorization="Bearer "+SESSION.access_token;else if(SB_KEY.indexOf("eyJ")===0)h.Authorization="Bearer "+SB_KEY;
+  if(admin&&SESSION)h.Authorization="Bearer "+SESSION.access_token;else if(user&&US)h.Authorization="Bearer "+US.access_token;else if(SB_KEY.indexOf("eyJ")===0)h.Authorization="Bearer "+SB_KEY;
   const tm=o.timeout!==undefined?o.timeout:(!admin&&(method==="GET"||/^\/rest\/v1\/rpc\/get_/.test(path))?10000:0);
   const ac=tm&&window.AbortController?new AbortController():null,tt=ac?setTimeout(()=>ac.abort(),tm):0;
   let r;try{r=await fetch(SB_URL+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body),signal:ac?ac.signal:undefined})}catch(e){if(ac&&ac.signal.aborted){const x=new Error("timeout");x.status=0;throw x}throw e}finally{if(tt)clearTimeout(tt)}
   if(r.status===401&&admin&&SESSION&&!o.retried&&await refreshSession())return api(path,Object.assign({},o,{retried:true}));
+  if(r.status===401&&user&&US&&!o.retried&&await refreshUser())return api(path,Object.assign({},o,{retried:true}));
   const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
   if(!r.ok){const e=new Error((j&&(j.message||j.msg||j.error_description))||("HTTP "+r.status));e.status=r.status;throw e}
   return j}
-const rpc=(fn,args,admin)=>api("/rest/v1/rpc/"+fn,{method:"POST",body:args||{},admin:!!admin});
+const rpc=(fn,args,admin,user)=>api("/rest/v1/rpc/"+fn,{method:"POST",body:args||{},admin:!!admin,user:!!user});
 async function authCall(grant,body){
   const r=await fetch(SB_URL+"/auth/v1/token?grant_type="+grant,{method:"POST",headers:{apikey:SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)});
   const j=await r.json();if(!r.ok)throw new Error(j.msg||j.error_description||"auth");
@@ -437,7 +438,7 @@ let PROMO=null;
 const promoNew=t=>{if(!PROMO||!(t>0))return t;const n=PROMO.percent?Math.round(t*(100-PROMO.percent)/100/250)*250:t-PROMO.amount;return Math.min(t,Math.max(250,n))};
 const ctotal=()=>promoNew(total());
 const pstTxt=()=>PROMO?"✅ تم تطبيق الكود "+PROMO.code+" — خصم "+fmt(total()-ctotal()):"";
-function pstUpd(){const e=$("pst");if(e)e.textContent=pstTxt()}
+function pstUpd(){const e=$("pst");if(e)e.textContent=pstTxt();if(typeof wckUpd==="function")wckUpd()}
 async function applyPromo(){
   const c=ar2en($("pc").value).toUpperCase().replace(/[^A-Z0-9]/g,"");
   if(!c){PROMO=null;pn();return toast("تم إلغاء كود الخصم")}
@@ -483,6 +484,17 @@ function cp(t){try{navigator.clipboard.writeText(t).then(()=>toast("تم الن�
 const hdr=(t,back)=>`<div class="top">${back?`<button class="back" aria-label="رجوع" onclick="go('${back}')">→</button>`:""}<h1>${t}</h1></div>`;
 const art=(b,big)=>IMG[b.id]?`<span class="art img${big?" big":""}"><img src="${IMG[b.id]}" alt="${esc(b.name)}" decoding="async" loading="lazy"></span>`:`<span class="art${big?" big":""}" style="--c:${b.kind==="g"?"#1f4fb4":"#7b2d8e"}"><span></span><span><span class="an">${esc(b.name)}</span><span class="as">عالم الكارتات</span></span></span>`;
 const errMsg=e=>{const m=String((e&&e.message)||"");
+  if(/too_many_pending/.test(m))return "عندك طلبات شحن معلّقة، انتظر الموافقة عليها";
+  if(/auth_required/.test(m))return "سجّل دخولك أولاً";
+  if(/wallet_off/.test(m))return "المحفظة غير متاحة حالياً";
+  if(/insufficient_balance/.test(m))return "رصيد المحفظة غير كافٍ";
+  if(/daily_cap/.test(m))return "وصلت للحد اليومي للشراء من المحفظة";
+  if(/stock_empty/.test(m))return "إحدى الفئات نفدت حالياً، لم يُخصم أي مبلغ";
+  if(/price_changed/.test(m)){loadCat();return "تغيّر السعر، راجع المبلغ وأعد المحاولة"}
+  if(/total_mismatch/.test(m))return "تعذّر الدفع من المحفظة ولم يُخصم شيء، تواصل مع الدعم";
+  if(/bad_gid/.test(m))return "آيدي اللعبة غير صحيح";
+  if(/bad_amount/.test(m))return "المبلغ خارج الحد المسموح";
+  if(/Could not find the function|PGRST202/.test(m))return "المحفظة غير مفعّلة بعد";
   if(/bad_contact/.test(m))return "رقم الهاتف أو البريد غير صحيح";
   if(/bad_txn/.test(m))return "رقم العملية غير صحيح";
   if(/bad_pay/.test(m))return "وسيلة الدفع غير متاحة";
@@ -567,7 +579,7 @@ function checkout(){
   if(!CAT)return noCat();if(PAUSED())return hdr("إتمام الطلب","cart")+'<div class="empty">الطلبات متوقفة مؤقتاً بسبب الصيانة.</div><button class="btn" onclick="go(\'home\')">رجوع للرئيسية</button>';if(!cart.length)return cartV();
   const P=payList();if(!CAT.pay.length)return hdr("إتمام الطلب","cart")+'<div class="empty">لا توجد وسائل دفع حالياً. تواصل مع الدعم.</div>';
   const sel=P.some(p=>p.name===lsGet("pm",""))?lsGet("pm",""):P[0].name,cur=P.find(p=>p.name===sel);
-  return hdr("إتمام الطلب","cart")+etaNote()+`<div class="card"><b>المبلغ المطلوب: <span class="price" id="amt">${fmt(payAmt(ctotal(),sel))}</span></b></div>
+  return hdr("إتمام الطلب","cart")+etaNote()+walletCkCard()+`<div class="card"><b>المبلغ المطلوب: <span class="price" id="amt">${fmt(payAmt(ctotal(),sel))}</span></b></div>
 <div class="card"><label for="pc">🏷️ كود الخصم (اختياري)</label><div class="sr"><input id="pc" dir="ltr" autocomplete="off" maxlength="30" placeholder="اكتب الكود هنا" value="${esc(PROMO?PROMO.code:"")}" style="margin:0"><button class="btn sm" type="button" onclick="applyPromo()">تطبيق</button></div><p class="mut" id="pst" style="margin-top:6px">${pstTxt()}</p></div>
 <label for="ct">رقم هاتفك أو بريدك الإلكتروني</label><input id="ct" autocomplete="tel" maxlength="60" placeholder="07xxxxxxxxx" value="${esc(lsGet("ct",""))}">
 ${needsGid()?`<div class="card" style="border-color:var(--acc)"><label for="gid">🎮 آيدي حسابك في لعبة ${esc(gidGames())} (Player ID)${reqGid()?"":" — اختياري"}</label><input id="gid" dir="ltr" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="${reqGid()?"":"اختياري — "}مثال: 12345678" value="${esc(lsGet("gid",""))}" style="margin-bottom:8px"><p class="mut">${reqGid()?`لعبة ${esc(gidGames())} تُشحن عن طريق الآيدي. انسخه من داخل اللعبة وتأكد منه جيداً، فلا يمكن استرجاع الشحن إذا كُتب آيدي خاطئ.`:`إذا كتبت الآيدي يُشحن حسابك في اللعبة مباشرة، وإذا تركته فارغاً يصلك كود البطاقة فقط بدون شحن الحساب. تأكد من الآيدي جيداً، فلا يمكن استرجاع الشحن إذا كُتب خطأ.`}</p></div>`:""}
@@ -660,7 +672,7 @@ function support(){
 <button class="btn alt" onclick="go('terms')">الشروط والخصوصية</button><p class="mut" style="text-align:center;margin-top:20px"><a href="#admin" style="color:inherit">دخول الإدارة</a></p>`}
 function terms(){return hdr("الشروط والخصوصية","support")+`<div class="card"><b>شروط الشراء</b><p class="mut" style="margin-top:6px">1. الكارتات رقمية، ويُسلَّم الكود بعد التحقق من وصول الدفع.<br>2. يتم التسليم بأسرع وقت ممكن بعد التحقق.<br>3. تأكد من اختيار الكارت والفئة الصحيحين ومن توافقهما مع حسابك قبل الشراء.<br>4. لا تُستردّ الكارتات بعد التسليم، إلا إذا تبيّن أن الكود غير صالح، ويتم ذلك بالتواصل مع الدعم.<br>5. حوّل المبلغ إلى الأرقام المعروضة في صفحة إتمام الطلب فقط، ولا نتحمّل أي تحويل لأرقام أخرى.<br>6. الأسعار قابلة للتغيير، والسعر المعتمد هو سعر وقت تأكيد الطلب.</p></div><div class="card"><b>الخصوصية</b><p class="mut" style="margin-top:6px">1. نحفظ رقم هاتفك أو بريدك ورقم العملية وتفاصيل الطلب لإتمام طلبك فقط.<br>2. لا نطلب منك أبداً كلمة مرور حسابك أو رمز التحقق الخاص بحسابك.<br>3. لا نشارك بياناتك مع أي جهة خارجية.</p></div>`}
 function nav(){
-  const h=route(),on=x=>h===x[0]||(x[0]==="home"&&h.startsWith("b-"))||(x[0]==="cart"&&h==="checkout"),t=[["home","🏠","الرئيسية"],["cart","🛒","السلة"],["orders","📦","طلباتي"],["support","💬","الدعم"]];
+  const h=route(),on=x=>h===x[0]||(x[0]==="home"&&h.startsWith("b-"))||(x[0]==="cart"&&h==="checkout"),t=[["home","🏠","الرئيسية"],["cart","🛒","السلة"],["orders","📦","طلباتي"],...(wOn()?[["wallet","💰","المحفظة"]]:[]),["support","💬","الدعم"]];
   $("nav").innerHTML=t.map(x=>`<a href="#${x[0]}" class="${on(x)?"on":""}"${on(x)?' aria-current="page"':""}><span>${x[1]}</span>${x[2]}${x[0]==="cart"&&count()?`<em class="bd">${count()}</em>`:""}</a>`).join("")}
 
 /* ---------- لوحة الإدارة ---------- */
@@ -691,24 +703,24 @@ async function loadAdminData(){
     A("/rest/v1/brands?select=id,name,kind,sort,active,note&order=sort.asc,id.asc")]);
   AD.orders=orders;AD.denoms=denoms;AD.brands=brands;AD.pay=pay;AD.cfg=Object.fromEntries(cfg.map(c=>[c.key,c.value]));
   const fresh=orders.filter(o=>!SEEN.has(o.id)&&o.status==="processing");orders.forEach(o=>SEEN.add(o.id));
-  if(!AFIRST&&fresh.length)notifyNew(fresh);AFIRST=false}
+  if(!AFIRST&&fresh.length)notifyNew(fresh);AFIRST=false;await pollTopups()}
 async function pollOrders(){
   const orders=await api("/rest/v1/orders?select=id,contact,pay_method,txn,items,total,status,delivered,created_at,promo,discount&order=created_at.desc&limit=100",{admin:true});
   AD.orders=orders;const fresh=orders.filter(o=>!SEEN.has(o.id)&&o.status==="processing");orders.forEach(o=>SEEN.add(o.id));
-  if(!AFIRST&&fresh.length)notifyNew(fresh);AFIRST=false}
+  if(!AFIRST&&fresh.length)notifyNew(fresh);AFIRST=false;await pollTopups()}
 function notifyNew(list){
   toast("🔔 طلب جديد: "+list.map(o=>o.id).join("، "));
   try{const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();setTimeout(()=>{o.stop();a.close()},300)}catch(e){}
   try{if("Notification" in window&&Notification.permission==="granted")new Notification("طلب جديد",{body:list.map(o=>o.id+" - "+fmt(o.total)).join("\n")})}catch(e){}}
 async function loadStock(){const codes=await api("/rest/v1/codes?select=denom_id&status=eq.available&limit=10000",{admin:true});AD.stock={};codes.forEach(c=>{AD.stock[c.denom_id]=(AD.stock[c.denom_id]||0)+1})}
 async function reloadAdmin(){await loadAdminData();if(ATAB==="stock")await loadStock();renderAdmin()}
-function setTab(t){ATAB=t;renderAdmin();if(t==="promo")loadPromos().then(()=>{if(ATAB==="promo")renderAdmin()});if(t==="offers")loadAOffers().then(()=>{if(ATAB==="offers")renderAdmin()}).catch(e=>toast(admErr(e)));if(t==="stock")loadStock().then(()=>{if(ATAB==="stock")renderAdmin()}).catch(e=>toast(admErr(e)));if(t==="stats")loadStats().then(()=>{if(ATAB==="stats")renderAdmin()}).catch(e=>toast(admErr(e)))}
+function setTab(t){ATAB=t;renderAdmin();if(t==="promo")loadPromos().then(()=>{if(ATAB==="promo")renderAdmin()});if(t==="offers")loadAOffers().then(()=>{if(ATAB==="offers")renderAdmin()}).catch(e=>toast(admErr(e)));if(t==="wallet")loadWT().then(()=>{if(ATAB==="wallet")renderAdmin()}).catch(e=>toast(admErr(e)));if(t==="stock")loadStock().then(()=>{if(ATAB==="stock")renderAdmin()}).catch(e=>toast(admErr(e)));if(t==="stats")loadStats().then(()=>{if(ATAB==="stats")renderAdmin()}).catch(e=>toast(admErr(e)))}
 function pauseBar(){const p=AD.cfg.pause==="1";return `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin:0 0 12px${p?";border-color:var(--bad)":""}"><b>${p?"🛠️ المتجر متوقف (صيانة)":"✅ المتجر يستقبل الطلبات"}</b><button class="btn sm ${p?"":"alt"}" style="flex:none;${p?"":"color:var(--bad);border-color:var(--bad)"}" onclick="togPause()">${p?"تشغيل المتجر":"إيقاف مؤقت"}</button></div>`}
 async function togPause(){const on=AD.cfg.pause!=="1";if(on&&!confirm("إيقاف استقبال الطلبات وإظهار رسالة الصيانة للزبائن؟"))return;try{await saveCfg("pause",on?"1":"0");AD.cfg.pause=on?"1":"0";if(CAT&&CAT.config)CAT.config.pause=AD.cfg.pause;renderAdmin();toast(on?"تم إيقاف الطلبات 🛠️":"المتجر يستقبل الطلبات ✅")}catch(e){toast(admErr(e))}}
 function renderAdmin(){
   const el=$("adm");if(!el)return;
   const np=AD.orders.filter(o=>o.status==="processing").length;
-  el.innerHTML=pauseBar()+`<div class="chips" style="flex-wrap:wrap">${[["orders","الطلبات"],["stock","المخزون"],["prices","الأسعار"],["offers","العروض"],["promo","الخصومات"],["stats","📊 الإحصائيات"],["settings","الإعدادات"]].map(t=>`<button class="chip ${ATAB===t[0]?"on":""}" onclick="setTab('${t[0]}')">${t[1]}${t[0]==="orders"&&np?" ("+np+")":""}</button>`).join("")}</div>`+({orders:admOrders,stock:admStock,prices:admPrices,offers:admOffers,promo:admPromo,stats:admStats,settings:admSettings}[ATAB])()+`${"Notification" in window&&Notification.permission==="default"?`<button class="btn alt" style="margin-top:12px" onclick="Notification.requestPermission().then(renderAdmin)">🔔 تفعيل إشعارات الطلبات</button>`:""}<button class="btn alt" style="margin-top:12px" onclick="logout()">تسجيل الخروج</button>`}
+  el.innerHTML=pauseBar()+`<div class="chips" style="flex-wrap:wrap">${[["orders","الطلبات"],["wallet","💰 المحفظة"],["stock","المخزون"],["prices","الأسعار"],["offers","العروض"],["promo","الخصومات"],["stats","📊 الإحصائيات"],["settings","الإعدادات"]].map(t=>`<button class="chip ${ATAB===t[0]?"on":""}" onclick="setTab('${t[0]}')">${t[1]}${t[0]==="orders"&&np?" ("+np+")":""}${t[0]==="wallet"&&AD.ptop?" ("+AD.ptop+")":""}</button>`).join("")}</div>`+({orders:admOrders,wallet:admWallet,stock:admStock,prices:admPrices,offers:admOffers,promo:admPromo,stats:admStats,settings:admSettings}[ATAB])()+`${"Notification" in window&&Notification.permission==="default"?`<button class="btn alt" style="margin-top:12px" onclick="Notification.requestPermission().then(renderAdmin)">🔔 تفعيل إشعارات الطلبات</button>`:""}<button class="btn alt" style="margin-top:12px" onclick="logout()">تسجيل الخروج</button>`}
 let STATS=null;
 async function loadStats(){STATS=await api("/rest/v1/orders?select=id,pay_method,txn,items,total,status,created_at&order=created_at.desc&limit=1000",{admin:true})}
 function admStats(){
@@ -735,7 +747,7 @@ function aoCard(o){
   const dup=AD.orders.filter(x=>x.id!==o.id&&!balInfo(x).bal&&String(balInfo(x).sender).toLowerCase()===String(balInfo(o).sender).toLowerCase()).map(x=>x.id);
   return `<div class="card"><div style="display:flex;justify-content:space-between"><b>${esc(o.id)}</b><span class="st ${o.status==="delivered"?"done":o.status==="cancelled"?"cancel":""}">${ST[o.status]||""}</span></div>
 <p class="mut">${esc(new Date(o.created_at).toLocaleString("en-GB"))}</p><p>${o.items.map(x=>esc(x.n)+" ×"+x.q).join("، ")}</p><p class="price">${fmt(balInfo(o).bal?payAmt(o.total,"رصيد"):o.total)}${balInfo(o).bal?` <span class="mut">(السعر الأساسي ${fmt(o.total)})</span>`:""}</p>${o.promo?`<p class="mut">🏷️ كود الخصم: <b dir="ltr">${esc(o.promo)}</b> (خصم ${fmt(o.discount)})</p>`:""}
-<div class="note">الزبون: ${link}<br>الدفع: ${esc(balInfo(o).name)}<br>${balInfo(o).bal?"أُرسل الرصيد من الرقم":"أُرسل المبلغ من الحساب/الهاتف"}: <b dir="ltr">${esc(balInfo(o).sender)}</b>${balInfo(o).gid?`<br>🎮 آيدي اللعبة: <b dir="ltr">${esc(balInfo(o).gid)}</b>`:""}<br><button class="btn alt sm" style="margin-top:6px" onclick="viewReceipt(${jq(o.id)})">🖼 عرض صورة الإيصال</button>${dup.length&&!balInfo(o).bal?`<br><b style="color:var(--bad)">⚠️ رقم العملية مكرر مع الطلب: ${esc(dup.join("، "))}</b>`:""}</div>
+<div class="note">الزبون: ${link}<br>الدفع: ${esc(balInfo(o).name)}<br>${o.pay_method==="المحفظة"?"💰 مدفوع من المحفظة (خُصم من رصيد الزبون)":(balInfo(o).bal?"أُرسل الرصيد من الرقم":"أُرسل المبلغ من الحساب/الهاتف")+': <b dir="ltr">'+esc(balInfo(o).sender)+"</b>"}${balInfo(o).gid?`<br>🎮 آيدي اللعبة: <b dir="ltr">${esc(balInfo(o).gid)}</b>`:""}${o.pay_method==="المحفظة"?"":`<br><button class="btn alt sm" style="margin-top:6px" onclick="viewReceipt(${jq(o.id)})">🖼 عرض صورة الإيصال</button>`}${dup.length&&!balInfo(o).bal?`<br><b style="color:var(--bad)">⚠️ رقم العملية مكرر مع الطلب: ${esc(dup.join("، "))}</b>`:""}</div>
 ${o.status==="processing"?`<button class="btn" onclick="confirmOrder(${jq(o.id)})">تأكيد الدفع وتسليم الكود</button>${NEEDMAN[o.id]?`<p class="mut" style="margin:8px 0">لا يوجد مخزون كافٍ. اكتب الأكواد (كود بكل سطر):</p><textarea id="mn-${esc(o.id)}" rows="3" dir="ltr"></textarea><button class="btn" onclick="manualDeliver(${jq(o.id)})">تسليم بكود يدوي</button>`:""}<button class="btn alt" style="margin-top:8px" onclick="cancelOrder(${jq(o.id)})">رفض الطلب</button>`:""}
 ${o.status==="delivered"&&o.delivered?`<p class="mut">الأكواد المُسلّمة: ${o.delivered.map(c=>{const x=pc(c);return esc((x.n?x.n+": ":"")+x.code)}).join("، ")}</p>`:""}</div>`}
 async function confirmOrder(id){
@@ -746,7 +758,7 @@ async function manualDeliver(id){
   const t=$("mn-"+id).value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);if(!t.length)return toast("اكتب الكود");
   if(!confirm("تسليم الكود للطلب "+id+"؟"))return;
   try{await rpc("deliver_manual",{p_id:id,p_codes:t},true);delete NEEDMAN[id];toast("تم التسليم ✅");await reloadAdmin()}catch(e){toast(admErr(e))}}
-async function cancelOrder(id){if(!confirm("رفض الطلب "+id+"؟"))return;try{await rpc("cancel_order",{p_id:id},true);toast("تم رفض الطلب");await reloadAdmin()}catch(e){toast(admErr(e))}}
+async function cancelOrder(id){const wo=AD.orders.find(x=>x.id===id),isW=!!wo&&wo.pay_method==="المحفظة";if(!confirm("رفض الطلب "+id+"؟"+(isW?"\nسيُرجع المبلغ إلى محفظة الزبون تلقائياً.":"")))return;try{await rpc(isW?"wallet_cancel_order":"cancel_order",{p_id:id},true);toast("تم رفض الطلب");await reloadAdmin()}catch(e){toast(admErr(e))}}
 function admStock(){
   const nm=d=>{const b=AD.brands.find(x=>x.id===d.brand_id);return (b?b.name:"")+" - "+d.label};
   return `<div class="card"><b>إضافة أكواد للمخزون</b><select id="st-d">${AD.denoms.map(d=>`<option value="${d.id}">${esc(nm(d))} (المخزون ${AD.stock[d.id]||0})</option>`).join("")}</select><textarea id="st-c" rows="6" dir="ltr" placeholder="كود بكل سطر"></textarea><button class="btn" onclick="addCodes()">إضافة للمخزون</button></div>
@@ -882,20 +894,174 @@ async function undoDisc(){
   try{await Promise.all(jobs);await saveCfg("disc_orig","{}");toast("تم إرجاع الأسعار الأصلية ✅");await reloadAdmin()}catch(e){toast(admErr(e))}}
 
 /* ---------- التشغيل ---------- */
-async function render(){
-  const h=route();stopPoll();if(h!=="admin")stopAdminPoll();
+
+/* ---------- المحفظة ---------- */
+const WL_MIN=()=>+(WPUB.min||5000),WL_MAX=()=>+(WPUB.max||500000);
+const wOn=()=>!!WPUB.on||lsGet("wtest",false);
+async function wLoadPub(){try{const r=await api("/rest/v1/rpc/wallet_public",{method:"POST",body:{},timeout:10000});if(r&&typeof r==="object"){WPUB=r;lsSet("wpub",r);nav()}}catch(e){}}
+async function userAuth(kind,body){
+  const url=kind==="signup"?"/auth/v1/signup":"/auth/v1/token?grant_type="+kind;
+  const r=await fetch(SB_URL+url,{method:"POST",headers:{apikey:SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.msg||j.error_description||j.message||"auth");
+  if(j.access_token){US={access_token:j.access_token,refresh_token:j.refresh_token};lsSet("usess",US);return true}
+  return false}
+async function refreshUser(){if(!US)return false;try{await userAuth("refresh_token",{refresh_token:US.refresh_token});return true}catch(e){US=null;WL=null;lsSet("usess",null);return false}}
+const authMsg=e=>{const m=String((e&&e.message)||"");
+  if(/Invalid login/i.test(m))return "الإيميل أو كلمة المرور غير صحيحة";
+  if(/already registered|already been registered/i.test(m))return "هذا الإيميل مسجّل مسبقاً، سجّل دخولك";
+  if(/at least|weak|short/i.test(m))return "كلمة المرور ضعيفة، استخدم 8 خانات على الأقل";
+  if(/not confirmed/i.test(m))return "فعّل بريدك أولاً من الرسالة المرسلة لك";
+  if(/rate limit|too many|security purposes/i.test(m))return "محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة";
+  if(/valid email|invalid.*email|unable to validate email/i.test(m))return "اكتب بريداً إلكترونياً صحيحاً";
+  if(/disabled|not allowed/i.test(m))return "إنشاء الحسابات غير مفعّل حالياً";
+  return "تعذّر الدخول، حاول مرة أخرى"};
+async function wAuth(mode){
+  const em=$("w-em").value.trim().toLowerCase(),pw=$("w-pw").value;
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em))return toast("اكتب بريداً إلكترونياً صحيحاً");
+  if(pw.length<8)return toast("كلمة المرور 8 خانات على الأقل");
+  if(wAuth.busy)return;wAuth.busy=true;
+  try{const ok=await userAuth(mode==="up"?"signup":"password",{email:em,password:pw});
+    if(!ok){toast("تم إنشاء الحساب. فعّله من الرسالة المرسلة لبريدك ثم سجّل دخولك");return}
+    WL=null;render()}
+  catch(e){toast(authMsg(e))}finally{wAuth.busy=false}}
+function wLogout(){US=null;WL=null;lsSet("usess",null);render()}
+async function wLoad(){
+  const [g,h]=await Promise.all([rpc("wallet_get",{},false,true),rpc("wallet_history",{},false,true)]);
+  WL={balance:g.balance,email:g.email,tx:h.tx||[],topups:h.topups||[]};return WL}
+async function walletLoad(){
+  if(!US)return;
+  try{await wLoad();const b=$("wbox");if(b){b.innerHTML=walletBody();wpn()}}
+  catch(e){if(!US){render();return}const b=$("wbox");if(b)b.innerHTML='<div class="empty">تعذّر تحميل المحفظة.<br>'+esc(errMsg(e))+'</div><button class="btn alt" onclick="wLogout()">تسجيل الخروج</button>'}}
+function walletV(){
+  if(!wOn())return hdr("المحفظة","home")+'<div class="empty">المحفظة غير متاحة حالياً.</div>';
+  return hdr("المحفظة","home")+`<div id="wbox">${US?(WL?walletBody():'<div class="empty">جارٍ التحميل…</div>'):walletLogin()}</div>`}
+const walletLogin=()=>`<div class="card"><b>💰 محفظة المتجر</b><p class="mut" style="margin:6px 0 10px">اشحن محفظتك مرة واحدة، وبعدها اشترِ متى ما تريد ويصلك الكود فوراً بدون انتظار موافقة.</p><label for="w-em">البريد الإلكتروني</label><input id="w-em" type="email" dir="ltr" autocomplete="username" maxlength="80"><label for="w-pw">كلمة المرور (8 خانات على الأقل)</label><input id="w-pw" type="password" dir="ltr" autocomplete="current-password" maxlength="72"><button class="btn" onclick="wAuth('in')">دخول</button><button class="btn alt" style="margin-top:8px" onclick="wAuth('up')">إنشاء حساب جديد</button></div><p class="mut" style="text-align:center">الشراء بدون حساب ما زال متاحاً من صفحة السلة.</p>`;
+const WST={pending:"قيد المراجعة ⏳",approved:"تمت الموافقة ✅",rejected:"مرفوض ❌"},WTK={topup:"شحن",purchase:"شراء",refund:"استرجاع",admin_add:"إضافة من الإدارة",admin_sub:"خصم من الإدارة"};
+function walletBody(){
+  const W=WL||{balance:0,email:"",tx:[],topups:[]},P=payList(),sel=P.some(p=>p.name===lsGet("wpm",""))?lsGet("wpm",""):(P[0]&&P[0].name)||"";
+  const tp=W.topups.length?`<div class="card"><b>طلبات الشحن</b>${W.topups.map(t=>`<div class="sr" style="justify-content:space-between;margin-top:8px"><span>${fmt(t.amount)} <span class="mut">· ${esc(t.pay_method)}</span></span><span>${WST[t.status]||""}</span></div>`).join("")}</div>`:"";
+  const tx=W.tx.length?`<div class="card"><b>آخر الحركات</b>${W.tx.slice(0,15).map(t=>`<div class="sr" style="justify-content:space-between;margin-top:8px"><span>${WTK[t.kind]||""}${t.ref?` <span class="mut" dir="ltr">${esc(t.ref)}</span>`:""}<br><span class="mut">${esc(new Date(t.created_at).toLocaleDateString("en-GB"))}</span></span><b dir="ltr" style="color:${t.amount>0?"var(--pri)":"var(--bad)"}">${t.amount>0?"+":""}${Number(t.amount).toLocaleString("en-US")}</b></div>`).join("")}</div>`:"";
+  return `<div class="card" style="text-align:center"><p class="mut">رصيدك الحالي</p><div class="price" style="font-size:30px;margin:4px 0">${fmt(W.balance)}</div><p class="mut" dir="ltr">${esc(W.email)}</p></div>
+<div class="card"><b>➕ شحن المحفظة</b>
+<label for="w-amt">المبلغ المراد إضافته (من ${fmt(WL_MIN())} إلى ${fmt(WL_MAX())})</label><input id="w-amt" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="مثال: 25000" oninput="wpn()">
+<label>طريقة الدفع</label><div style="margin-top:6px">${P.map(p=>`<label class="pay"><input type="radio" name="wpm" value="${esc(p.name)}" onchange="wpn()" ${p.name===sel?"checked":""}>${esc(p.name)}</label>`).join("")}</div>
+<div class="note" id="wnote"></div>
+<label for="w-tx" id="w-txl"></label><input id="w-tx" autocomplete="off" maxlength="30">
+<label for="w-rc">صورة الإيصال (مطلوبة)</label><input id="w-rc" type="file" accept="image/*" onchange="wrcPrev(this)"><div id="w-rcp" style="margin:-4px 0 12px"></div>
+<button class="btn" id="w-ob" onclick="wTopup()">إرسال طلب الشحن</button>
+<p class="mut" style="margin-top:8px">بعد التحقق من الدفع يُضاف المبلغ إلى محفظتك. الرصيد لا يُسحب نقداً.</p></div>${tp}${tx}
+<button class="btn alt" style="margin-top:12px" onclick="wLogout()">تسجيل الخروج</button>`}
+function wrcPrev(inp){const f=inp.files&&inp.files[0],o=$("w-rcp");if(!o)return;if(!f){o.innerHTML="";return}o.innerHTML='<img alt="" style="max-width:100%;max-height:180px;border-radius:10px;border:1px solid var(--ln)">';const u=URL.createObjectURL(f);o.firstChild.onload=()=>URL.revokeObjectURL(u);o.firstChild.src=u}
+function wpn(){
+  const v=(document.querySelector('input[name="wpm"]:checked')||{}).value,p=payList().find(x=>x.name===v),n=$("wnote");
+  if(!p||!n)return;lsSet("wpm",p.name);
+  const a=parseInt(ar2en(($("w-amt")||{value:""}).value).replace(/\D/g,""),10)||0,b=isBal(p.name);
+  n.innerHTML=(a>0?`حوّل <b>${fmt(payAmt(a,p.name))}</b> ${b?"رصيداً ":""}إلى `:"اكتب المبلغ أولاً ثم حوّل إلى ")+(b?`رقم <b>${esc(BAL_NET(p.name))}</b>`:`<b>${esc(p.name)}</b>`)+`:<div class="code" style="margin:8px 0">${esc(p.number)}</div>${copyBtn(p.number)}`+(a>0?`<p style="margin-top:8px">سيُضاف <b>${fmt(a)}</b> إلى محفظتك${b?" (الشحن بالرصيد سعره أعلى من العادي)":""}.</p>`:"");
+  $("w-txl").textContent=b?"الرقم الذي أرسلت منه الرصيد":"رقم الحساب المصرفي أو رقم الهاتف الذي أرسلت المبلغ منه";
+  const tx=$("w-tx");tx.placeholder=b?"07xxxxxxxxx":"رقم الحساب أو الهاتف الذي حوّلت منه";tx.inputMode=b?"numeric":"text"}
+async function wTopup(){
+  if(wTopup.busy)return;
+  const amt=parseInt(ar2en($("w-amt").value).replace(/\D/g,""),10)||0,pm=(document.querySelector('input[name="wpm"]:checked')||{}).value,tx=ar2en($("w-tx").value.trim()),file=$("w-rc").files[0];
+  if(!(amt>=WL_MIN()&&amt<=WL_MAX()))return toast("المبلغ يجب أن يكون بين "+fmt(WL_MIN())+" و "+fmt(WL_MAX()));
+  if(!pm)return toast("اختر طريقة الدفع");
+  if(isBal(pm)){if(!/^07\d{9}$/.test(tx))return toast("اكتب الرقم الذي أرسلت منه الرصيد (07xxxxxxxxx)")}
+  else if(!/^[A-Za-z0-9\-]{4,30}$/.test(tx))return toast("رقم الحساب أو الهاتف غير صحيح (4 إلى 30 خانة، أرقام وحروف إنجليزية)");
+  if(!file)return toast("أرفق صورة الإيصال");
+  if(!/^image\//.test(file.type))return toast("الملف المرفق ليس صورة");
+  if(!confirm("طلب شحن بمبلغ "+fmt(amt)+" عبر "+pm+"؟\nتأكد أنك حوّلت "+fmt(payAmt(amt,pm))+" فعلاً."))return;
+  wTopup.busy=true;{const b=$("w-ob");b.disabled=true;b.textContent="جارٍ الإرسال…"}
   try{
-    $("app").innerHTML=(PAUSED()&&h!=="admin"?pauseNote():"")+(h.startsWith("b-")?brandPage(h.slice(2)):({home,cart:cartV,checkout,orders:ordersV,support,terms,admin:adminV}[h]||home)());
+    let blob;try{blob=await shrink(file)}catch(e){return toast("تعذّر قراءة الصورة، جرّب صورة أخرى")}
+    const pmo=payList().find(x=>x.name===pm),bm=BALM.find(x=>x.name===pm),sfx=Date.now().toString(36).slice(-5);
+    const r=await rpc("wallet_topup_request",{p_amount:amt,p_pay:pmo&&pmo.local?CAT.pay[0].name:pm,p_txn:bm?bm.code+"-"+tx+"-"+sfx:tx+"-U"+sfx},false,true);
+    let up=false;for(let i=0;i<3&&!up;i++){try{await upRcpt(r.id,blob);up=true}catch(e){await new Promise(z=>setTimeout(z,800*(i+1)))}}
+    toast(up?"تم إرسال طلب الشحن ✅ سنراجعه قريباً":"أُرسل الطلب لكن تعذّر رفع الصورة، أرسلها لنا عبر واتساب");
+    await walletLoad()
+  }catch(e){toast(errMsg(e))}
+  finally{wTopup.busy=false;const b=$("w-ob");if(b){b.disabled=false;b.textContent="إرسال طلب الشحن"}}}
+/* الدفع من المحفظة داخل صفحة إتمام الطلب */
+function walletCkCard(){return wOn()?`<div class="card" id="wck" style="border-color:var(--pri)">${wckInner()}</div>`:""}
+function wckInner(){
+  const h="<b>💰 الدفع من المحفظة (فوري)</b>";
+  if(!US)return h+`<p class="mut" style="margin:6px 0">سجّل دخولك واشترِ بدون انتظار الموافقة.</p><button class="btn alt sm" onclick="go('wallet')">دخول / إنشاء حساب</button>`;
+  if(!WL)return h+'<p class="mut">جارٍ تحميل رصيدك…</p>';
+  const t=ctotal();
+  return h+`<p style="margin:6px 0">رصيدك: <b>${fmt(WL.balance)}</b> · المبلغ: <b>${fmt(t)}</b></p>`+(WL.balance>=t?`<button class="btn" id="wpb" onclick="walletPay()">ادفع من المحفظة الآن</button>`:`<p class="mut">رصيدك لا يكفي (ينقصك ${fmt(t-WL.balance)}).</p><button class="btn alt sm" onclick="go('wallet')">اشحن المحفظة</button>`)}
+function wckUpd(){const e=$("wck");if(e)e.innerHTML=wckInner()}
+async function walletCk(){
+  if(!wOn()||!US)return;
+  try{await wLoad()}catch(e){if(!US)render();return}
+  wckUpd()}
+async function walletPay(){
+  if(PAUSED())return toast(pauseMsg());
+  if(!US)return go("wallet");
+  if(walletPay.busy)return;
+  const gid=needsGid()?ar2en(($("gid")||{value:""}).value).replace(/\s/g,""):"";
+  if(needsGid()&&(gid?!/^\d{5,15}$/.test(gid):reqGid()))return toast("اكتب آيدي اللعبة بشكل صحيح (أرقام فقط)");
+  {const bad=cart.find(l=>l.q>maxFor(l.d));if(bad)return toast(limMsg(bad.d));if(totMax()&&count()>totMax())return toast(totMsg())}
+  if(!FRESH){toast("جارٍ تحديث الأسعار…");await loadCat();if(!FRESH)return toast(DOWN?dbMsg():"تعذّر تحديث الأسعار، تحقق من الإنترنت");render();return toast("تم تحديث الأسعار، راجع المبلغ ثم أكّد الدفع")}
+  const t=ctotal();
+  if(!confirm("سيتم خصم "+fmt(t)+" من محفظتك"+(gid?"":" وتسليم الكود فوراً")+".\nهل تريد المتابعة؟"))return;
+  walletPay.busy=true;{const b=$("wpb");if(b){b.disabled=true;b.textContent="جارٍ الدفع…"}}
+  try{
+    const snap=cart.map(l=>{const d=denom(l.d);return{n:d.brand.name+" "+d.label,q:l.q,p:d.price}}),items=cart.map(l=>({d:l.d,q:l.q}));
+    const r=await rpc("wallet_order",{p_items:items,p_promo:PROMO?PROMO.code:null,p_gid:gid||null,p_expect:PROMO?null:t},false,true);
+    const o={id:r.id,pin:r.pin,created:Date.now(),items:snap,total:r.total,status:r.status,pm:"المحفظة",tx:"WALLET",ct:(WL&&WL.email)||"",gid,gsent:true};
+    if(r.status==="delivered"){try{const g=await rpc("get_order",{p_id:r.id,p_pin:r.pin});o.status=g.status||o.status;o.codes=g.codes||null}catch(e){o.status="processing"}JUST.add(r.id)}
+    orders.unshift(o);if(WL)WL.balance=r.balance;
+    saveOrders();if(gid)lsSet("gid",gid);cart=[];PROMO=null;saveCart();LAST=r.id;
+    go("orders")
+  }catch(e){toast(errMsg(e));walletCk()}
+  finally{walletPay.busy=false}}
+/* ---- لوحة الإدارة: المحفظة ---- */
+let WT={top:[],bal:[],log:[],q:""},SEENT=null;
+const wAdmErr=e=>{const m=String((e&&e.message)||"");return /user_not_found/.test(m)?"لا يوجد حساب بهذا الإيميل":/insufficient_balance/.test(m)?"رصيد الزبون أقل من المبلغ":/not_pending/.test(m)?"تمت معالجة هذا الطلب سابقاً":/bad_amount/.test(m)?"المبلغ غير صحيح":admErr(e)};
+async function pollTopups(){try{const tp=await api("/rest/v1/topups?select=id,amount&status=eq.pending&limit=50",{admin:true});AD.ptop=tp.length;if(SEENT){const nw=tp.filter(x=>!SEENT.has(x.id));if(nw.length)toast("💰 طلب شحن جديد: "+nw.map(x=>fmt(x.amount)).join("، "))}SEENT=new Set(tp.map(x=>x.id))}catch(e){}}
+async function loadWT(){
+  const [top,bal,log]=await Promise.all([api("/rest/v1/topups?select=*&order=created_at.desc&limit=60",{admin:true}),rpc("wallet_admin_list",{p_q:WT.q||""},true),rpc("wallet_admin_log",{},true)]);
+  WT.top=top||[];WT.bal=bal||[];WT.log=log||[];AD.ptop=WT.top.filter(t=>t.status==="pending").length}
+function admWallet(){
+  const c=AD.cfg,on=c.wallet_on==="1",pend=WT.top.filter(t=>t.status==="pending"),done=WT.top.filter(t=>t.status!=="pending").slice(0,10);
+  const card=t=>{const bi=balInfo({txn:t.txn,pay_method:t.pay_method});return `<div class="card"><div style="display:flex;justify-content:space-between"><b>${esc(t.id)}</b><span class="mut">${esc(new Date(t.created_at).toLocaleString("en-GB"))}</span></div><p dir="ltr" style="text-align:right;margin:4px 0">${esc(t.email)}</p><p class="price">${fmt(t.amount)}</p><div class="note">طريقة الدفع: ${esc(t.pay_method)}<br>المبلغ المفروض وصوله: <b>${fmt(payAmt(t.amount,t.pay_method))}</b><br>${bi.bal?"أُرسل الرصيد من الرقم":"أُرسل من الحساب/الهاتف"}: <b dir="ltr">${esc(bi.sender)}</b><br><button class="btn alt sm" style="margin-top:6px" onclick="viewReceipt(${jq(t.id)})">🖼 عرض صورة الإيصال</button></div><button class="btn" onclick="wDecide(${jq(t.id)},true)">تأكيد وصول المبلغ وإضافة الرصيد</button><button class="btn alt" style="margin-top:8px" onclick="wDecide(${jq(t.id)},false)">رفض</button></div>`};
+  return `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;${on?"":"border-color:var(--bad)"}"><b>${on?"✅ المحفظة ظاهرة للزبائن":"🧪 المحفظة مخفية (تجريبية: تعمل لحساب الإدارة فقط)"}</b><button class="btn sm ${on?"alt":""}" style="flex:none" onclick="wToggle()">${on?"إخفاء":"إظهار للزبائن"}</button></div>
+<div class="card"><b>إعدادات المحفظة</b><label for="wc-min">أقل مبلغ شحن</label><input id="wc-min" inputmode="numeric" value="${esc(c.wallet_min||"5000")}"><label for="wc-max">أعلى مبلغ شحن بالطلب</label><input id="wc-max" inputmode="numeric" value="${esc(c.wallet_max||"500000")}"><label for="wc-cap">سقف الشراء اليومي لكل زبون (0 = بدون سقف)</label><input id="wc-cap" inputmode="numeric" value="${esc(c.wallet_cap||"1000000")}"><button class="btn" onclick="wSaveCfg()">حفظ</button></div>
+<b>طلبات الشحن المعلّقة (${pend.length})</b>${pend.length?pend.map(card).join(""):'<div class="empty">لا توجد طلبات شحن معلّقة.</div>'}
+${done.length?`<div class="card"><b>آخر الطلبات المنتهية</b>${done.map(t=>`<div class="sr" style="justify-content:space-between;margin-top:8px"><span dir="ltr">${esc(t.email)}</span><span>${fmt(t.amount)} ${t.status==="approved"?"✅":"❌"}</span></div>`).join("")}</div>`:""}
+<div class="card"><b>إضافة / خصم يدوي</b><label for="wa-em">إيميل الزبون</label><input id="wa-em" type="email" dir="ltr"><label for="wa-am">المبلغ (سالب للخصم)</label><input id="wa-am" dir="ltr" inputmode="numeric" placeholder="مثال: 5000 أو -5000"><label for="wa-nt">ملاحظة</label><input id="wa-nt" maxlength="150"><button class="btn" onclick="wAdjust()">تنفيذ</button></div>
+<div class="card"><b>أرصدة الزبائن</b><div class="sr" style="margin-top:8px"><input id="wb-q" dir="ltr" placeholder="بحث بالإيميل" value="${esc(WT.q)}" style="margin:0"><button class="btn sm" style="flex:none" onclick="WT.q=$('wb-q').value;loadWT().then(renderAdmin).catch(e=>toast(admErr(e)))">بحث</button></div>${WT.bal.length?WT.bal.map(b=>`<div class="sr" style="justify-content:space-between;margin-top:8px"><span dir="ltr">${esc(b.email)}</span><b>${fmt(b.balance)}</b></div>`).join(""):'<p class="mut" style="margin-top:8px">لا توجد محافظ.</p>'}</div>
+<div class="card"><b>سجل الحركات</b>${WT.log.length?WT.log.map(t=>`<div class="sr" style="justify-content:space-between;margin-top:8px"><span><span dir="ltr">${esc(t.email)}</span><br><span class="mut">${esc(WTK[t.kind]||t.kind)}${t.ref?" · "+esc(t.ref):""} · ${esc(new Date(t.created_at).toLocaleDateString("en-GB"))}${t.note?" · "+esc(t.note):""}</span></span><b dir="ltr" style="color:${t.amount>0?"var(--pri)":"var(--bad)"}">${t.amount>0?"+":""}${Number(t.amount).toLocaleString("en-US")}</b></div>`).join(""):'<p class="mut" style="margin-top:8px">لا توجد حركات.</p>'}</div>`}
+async function wToggle(){const on=AD.cfg.wallet_on!=="1";if(on&&!confirm("إظهار المحفظة لكل الزبائن الآن؟"))return;try{await saveCfg("wallet_on",on?"1":"0");AD.cfg.wallet_on=on?"1":"0";renderAdmin();toast(on?"المحفظة ظاهرة للزبائن ✅":"تم إخفاء المحفظة")}catch(e){toast(admErr(e))}}
+async function wSaveCfg(){
+  const mn=parseInt(ar2en($("wc-min").value),10),mx=parseInt(ar2en($("wc-max").value),10),cp=parseInt(ar2en($("wc-cap").value),10);
+  if(!(mn>=1000&&mx>=mn&&mx<=10000000&&cp>=0&&cp<=100000000))return toast("القيم غير صحيحة");
+  try{await Promise.all([saveCfg("wallet_min",String(mn)),saveCfg("wallet_max",String(mx)),saveCfg("wallet_cap",String(cp))]);AD.cfg.wallet_min=String(mn);AD.cfg.wallet_max=String(mx);AD.cfg.wallet_cap=String(cp);toast("تم الحفظ ✅");renderAdmin()}catch(e){toast(admErr(e))}}
+async function wDecide(id,ok){
+  if(!confirm(ok?"هل تأكدت من وصول المبلغ فعلاً؟ سيُضاف الرصيد للزبون فوراً.\nرقم الطلب: "+id:"رفض طلب الشحن "+id+"؟"))return;
+  try{await rpc("wallet_topup_decide",{p_id:id,p_approve:ok},true);toast(ok?"تمت إضافة الرصيد ✅":"تم الرفض");await loadWT();renderAdmin()}catch(e){toast(wAdmErr(e))}}
+async function wAdjust(){
+  const em=$("wa-em").value.trim(),am=parseInt(ar2en($("wa-am").value).replace(/[^\d-]/g,""),10),nt=$("wa-nt").value.trim();
+  if(!em||!am)return toast("اكتب الإيميل والمبلغ (سالب للخصم)");
+  if(!confirm((am>0?"إضافة ":"خصم ")+fmt(Math.abs(am))+(am>0?" إلى":" من")+" محفظة "+em+"؟"))return;
+  try{await rpc("wallet_adjust",{p_email:em,p_amount:am,p_note:nt},true);toast("تم ✅");await loadWT();renderAdmin()}catch(e){toast(wAdmErr(e))}}
+
+async function render(){
+  const h=route();if(h==="wtest"){lsSet("wtest",true);location.hash="wallet";return}stopPoll();if(h!=="admin")stopAdminPoll();
+  try{
+    $("app").innerHTML=(PAUSED()&&h!=="admin"?pauseNote():"")+(h.startsWith("b-")?brandPage(h.slice(2)):({home,cart:cartV,checkout,orders:ordersV,support,terms,admin:adminV,wallet:walletV}[h]||home)());
     nav();
     if(h!=="admin"&&!FRESH)startCat();
     if(h==="home"){applyF();loadOffers()}
     if(h==="orders"){refreshOrders();startPoll()}
     if(h==="admin")adminLoad();
+    if(h==="wallet")walletLoad();
+    if(h==="checkout")walletCk();
   }catch(e){console.error(e);$("app").innerHTML='<div class="empty">حدث خطأ بسيط. حدّث الصفحة وحاول مرة أخرى.</div>'}}
 addEventListener("hashchange",()=>{window.scrollTo(0,0);render()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&route()==="orders")refreshOrders()});
 addEventListener("offline",()=>{toast("لا يوجد اتصال بالإنترنت");dbBar()});
 addEventListener("online",()=>{toast("عاد الاتصال");CATT=0;if(!FRESH)startCat()});
+wLoadPub();
 render();
 </script>
 <script>
