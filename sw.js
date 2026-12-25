@@ -1,3 +1,5 @@
-self.addEventListener('fetch', function(event) {
-  // هذا الملف فارغ ليسمح للمتصفح بتثبيت التطبيق
+self.addEventListener('fetch', function (event) {
+  if (event.request.mode === 'navigate') {
+    event.respondWith(fetch(event.request, { cache: 'no-cache' }));
+  }
 });
