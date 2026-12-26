@@ -476,9 +476,17 @@ const gidGames=()=>{const n=[];cart.forEach(l=>{const d=denom(l.d);if(d&&GID_BRA
 const splitTxn=t=>{const m=/^(.*?)-ID(\d{5,15})$/.exec(String(t||""));return m?{t:m[1],g:m[2]}:{t:String(t||""),g:""}};
 const balInfo=o=>{const s=splitTxn(o.txn),m=/^(ASIA|ZAIN)-(\d+)(?:-\w+)?$/.exec(s.t);return m?{bal:true,name:BALM.find(b=>b.code===m[1]).name,sender:m[2],gid:s.g}:isBal(o.pay_method)?{bal:true,name:o.pay_method,sender:s.t.replace(/-U[0-9a-z]{5}$/,""),gid:s.g}:{bal:false,name:o.pay_method,sender:s.t.replace(/-U[0-9a-z]{5}$/,""),gid:s.g}};
 const BAL_NET=n=>String(n).replace("رصيد","").trim();
+/* عدة صور إيصال (حتى 3) تُدمج في صورة واحدة */
+async function shrinkAll(files){const list=[...files].slice(0,3);if(list.length<2)return shrink(list[0]);
+const ims=[];for(const f of list){const b=await shrink(f),u=URL.createObjectURL(b),im=new Image();await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=u});URL.revokeObjectURL(u);ims.push(im)}
+const W=900,G=12,hs=ims.map(i=>Math.round(i.height*W/i.width)),H=hs.reduce((a,h)=>a+h,G*(ims.length-1)),k=Math.min(1,3600/H),c=document.createElement("canvas");c.width=Math.round(W*k);c.height=Math.round(H*k);
+const x=c.getContext("2d");x.fillStyle="#888";x.fillRect(0,0,c.width,c.height);let y=0;ims.forEach((im,i)=>{x.drawImage(im,0,y*k,c.width,hs[i]*k);y+=hs[i]+G});
+return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error("img")),"image/jpeg",.75))}
+function showRc(inp,o){o.innerHTML="";if(inp.files.length>3){inp.value="";return toast("اختر 3 صور كحد أقصى")}
+for(const f of inp.files){const im=new Image(),u=URL.createObjectURL(f);im.alt="";im.style.cssText="max-width:31%;max-height:180px;border-radius:10px;border:1px solid var(--ln);margin-inline-end:2%";im.onload=()=>URL.revokeObjectURL(u);im.src=u;o.appendChild(im)}}
 function shrink(f){return new Promise((res,rej)=>{const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const sc=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?res(b):rej(new Error("img")),"image/jpeg",.72)};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("img"))};im.src=u})}
 async function upRcpt(id,blob){const h={apikey:SB_KEY,"Content-Type":"image/jpeg"};if(SB_KEY.indexOf("eyJ")===0)h.Authorization="Bearer "+SB_KEY;const r=await fetch(SB_URL+"/storage/v1/object/receipts/"+encodeURIComponent(id)+".jpg",{method:"POST",headers:h,body:blob});if(!r.ok)throw new Error("up "+r.status)}
-function rcPrev(inp){const f=inp.files&&inp.files[0],o=$("rcp");if(!o)return;if(!f){o.innerHTML="";return}o.innerHTML='<img alt="" style="max-width:100%;max-height:180px;border-radius:10px;border:1px solid var(--ln)">';const u=URL.createObjectURL(f);o.firstChild.onload=()=>URL.revokeObjectURL(u);o.firstChild.src=u}
+function rcPrev(inp){const o=$("rcp");if(o)showRc(inp,o)}
 const WAN=()=>"964"+(((CAT&&CAT.config&&CAT.config.wa)||"07722219933").slice(1));
 
 /* ---------- أدوات الواجهة ---------- */
@@ -501,7 +509,7 @@ const errMsg=e=>{const m=String((e&&e.message)||"");
   if(/bad_amount/.test(m))return "المبلغ خارج الحد المسموح";
   if(/Could not find the function|PGRST202/.test(m))return "المحفظة غير مفعّلة بعد";
   if(/bad_contact/.test(m))return "رقم الهاتف أو البريد غير صحيح";
-  if(/bad_txn/.test(m))return "رقم العملية غير صحيح";
+  if(/bad_txn/.test(m))return "الرقم الذي حوّلت منه غير صحيح";
   if(/bad_pay/.test(m))return "وسيلة الدفع غير متاحة";
   if(/bad_items/.test(m)){loadCat();return "بعض الفئات تغيّرت أو لم تعد متوفرة، حدّث الصفحة"}
   if(/too_many/.test(m))return "طلبات كثيرة بوقت قصير، انتظر قليلاً";
@@ -579,7 +587,7 @@ function cartV(){
   if(!cart.length)return hdr("السلة")+'<div class="empty">السلة فارغة.<br>اختر كارتاً من الرئيسية.</div><button class="btn" onclick="go(\'home\')">تصفح الكارتات</button>';
   return hdr("السلة")+cart.map(l=>{const d=denom(l.d);if(!d)return"";return `<div class="row"><div><b>${esc(d.brand.name)} ${esc(d.label)}</b><div class="price">${fmt(d.price*l.q)}</div>${maxFor(l.d)<20?`<div class="mut">أقصى عدد بالطلب: ${maxFor(l.d)}</div>`:""}</div><div class="qty"><button aria-label="زيادة" onclick="chg(${l.d},1)">+</button><b>${l.q}</b><button aria-label="إنقاص" onclick="chg(${l.d},-1)">−</button></div></div>`}).join("")+(totMax()?`<div class="note">الحد الأقصى لمجموع البطاقات بالطلب الواحد: ${totMax()} (عندك الآن ${count()})</div>`:"")+`<div class="row"><b>المجموع</b><span class="price">${fmt(total())}</span></div><button class="btn" onclick="go('checkout')">إتمام الطلب</button>`}
 const copyBtn=n=>`<button class="btn alt sm" type="button" data-c="${esc(n)}" onclick="cp(this.dataset.c)">نسخ الرقم</button>`;
-const payNote=(p,t)=>isBal(p.name)?`حوّل رصيداً بقيمة <b>${fmt(payAmt(t,p.name))}</b> إلى رقم <b>${esc(BAL_NET(p.name))}</b>:<div class="code" style="margin:8px 0">${esc(p.number)}</div>${copyBtn(p.number)}<p style="margin-top:8px">سعر الدفع بالرصيد أعلى من السعر العادي. بعد التحويل أرفق صورة التحويل بالأسفل، واكتب الرقم الذي أرسلت منه الرصيد. بعد التحقق يظهر لك الكود في صفحة "طلباتي".</p>`:`حوّل المبلغ إلى <b>${esc(p.name)}</b> على الرقم:<div class="code" style="margin:8px 0">${esc(p.number)}</div>${copyBtn(p.number)}<p style="margin-top:8px">ثم اكتب رقم العملية بالأسفل وأرفق صورة الإيصال. بعد تأكيد الدفع يظهر لك الكود تلقائياً في صفحة "طلباتي".</p>`;
+const payNote=(p,t)=>isBal(p.name)?`حوّل رصيداً بقيمة <b>${fmt(payAmt(t,p.name))}</b> إلى رقم <b>${esc(BAL_NET(p.name))}</b>:<div class="code" style="margin:8px 0">${esc(p.number)}</div>${copyBtn(p.number)}<p style="margin-top:8px">سعر الدفع بالرصيد أعلى من السعر العادي. بعد التحويل أرفق صورة التحويل بالأسفل، واكتب الرقم الذي أرسلت منه الرصيد. بعد التحقق يظهر لك الكود في صفحة "طلباتي".</p>`:`حوّل <b>${fmt(payAmt(t,p.name))}</b> إلى <b>${esc(p.name)}</b> على الرقم:<div class="code" style="margin:8px 0">${esc(p.number)}</div>${copyBtn(p.number)}<p style="margin-top:8px">ثم اكتب بالأسفل الرقم الذي حوّلت منه، ويمكنك إرفاق صورة الإيصال. بعد تأكيد الدفع يظهر لك الكود تلقائياً في صفحة "طلباتي".</p>`;
 function checkout(){
   if(!CAT)return noCat();if(PAUSED())return hdr("إتمام الطلب","cart")+'<div class="empty">الطلبات متوقفة مؤقتاً بسبب الصيانة.</div><button class="btn" onclick="go(\'home\')">رجوع للرئيسية</button>';if(!cart.length)return cartV();
   const P=payList();if(!CAT.pay.length)return hdr("إتمام الطلب","cart")+'<div class="empty">لا توجد وسائل دفع حالياً. تواصل مع الدعم.</div>';
@@ -590,12 +598,12 @@ function checkout(){
 ${needsGid()?`<div class="card" style="border-color:var(--acc)"><label for="gid">🎮 آيدي حسابك في لعبة ${esc(gidGames())} (Player ID)${reqGid()?"":" — اختياري"}</label><input id="gid" dir="ltr" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="${reqGid()?"":"اختياري — "}مثال: 12345678" value="${esc(lsGet("gid",""))}" style="margin-bottom:8px"><p class="mut">${reqGid()?`لعبة ${esc(gidGames())} تُشحن عن طريق الآيدي. انسخه من داخل اللعبة وتأكد منه جيداً، فلا يمكن استرجاع الشحن إذا كُتب آيدي خاطئ.`:`إذا كتبت الآيدي يُشحن حسابك في اللعبة مباشرة، وإذا تركته فارغاً يصلك كود البطاقة فقط بدون شحن الحساب. تأكد من الآيدي جيداً، فلا يمكن استرجاع الشحن إذا كُتب خطأ.`}</p></div>`:""}
 <label>طريقة الدفع</label><div style="margin-top:6px">${P.map(p=>`<label class="pay"><input type="radio" name="pm" value="${esc(p.name)}" onchange="pn()" ${p.name===sel?"checked":""}>${payLogo(p.name)}${esc(p.name)}</label>`).join("")}</div>
 <div class="note" id="pnote">${payNote(cur,ctotal())}</div>
-<label for="tx" id="txl">${isBal(sel)?"الرقم الذي أرسلت منه الرصيد":"رقم الحساب المصرفي أو رقم الهاتف الذي أرسلت المبلغ منه"}</label><input id="tx" autocomplete="off" maxlength="30" ${isBal(sel)?'inputmode="numeric" placeholder="07xxxxxxxxx"':'placeholder="اكتب هنا رقم الحساب المصرفي او رقم الهاتف الذي ارسلت المبلغ منه"'}>
-<label for="rc" id="rcl">${isBal(sel)?"صورة تحويل الرصيد (مطلوبة)":"صورة الإيصال (اختيارية)"}</label><input id="rc" type="file" accept="image/*" onchange="rcPrev(this)"><div id="rcp" style="margin:-4px 0 12px"></div>
+<label for="tx" id="txl">${isBal(sel)?"الرقم الذي أرسلت منه الرصيد":"الرقم الذي حوّلت منه"}</label><input id="tx" autocomplete="off" maxlength="30" ${isBal(sel)?'inputmode="numeric" placeholder="07xxxxxxxxx"':'placeholder="رقم الحساب أو الهاتف"'}>
+<label for="rc" id="rcl">${isBal(sel)?"صورة تحويل الرصيد (مطلوبة)":"صورة الإيصال (اختيارية)"}</label><input id="rc" type="file" accept="image/*" multiple onchange="rcPrev(this)"><p class="mut" style="margin:-4px 0 10px">يمكنك اختيار حتى 3 صور معاً</p><div id="rcp" style="margin:-4px 0 12px"></div>
 <button class="btn" id="ob" onclick="order()">تأكيد الطلب</button>`}
 function pn(){const v=(document.querySelector('input[name="pm"]:checked')||{}).value,p=payList().find(x=>x.name===v);if(!p)return;const b=isBal(p.name),tx=$("tx");
   $("pnote").innerHTML=payNote(p,ctotal());$("amt").textContent=fmt(payAmt(ctotal(),p.name));pstUpd();
-  $("txl").textContent=b?"الرقم الذي أرسلت منه الرصيد":"رقم الحساب المصرفي أو رقم الهاتف الذي أرسلت المبلغ منه";tx.placeholder=b?"07xxxxxxxxx":"اكتب هنا رقم الحساب المصرفي او رقم الهاتف الذي ارسلت المبلغ منه";tx.inputMode=b?"numeric":"text";
+  $("txl").textContent=b?"الرقم الذي أرسلت منه الرصيد":"الرقم الذي حوّلت منه";tx.placeholder=b?"07xxxxxxxxx":"رقم الحساب أو الهاتف";tx.inputMode=b?"numeric":"text";
   $("rcl").textContent=b?"صورة تحويل الرصيد (مطلوبة)":"صورة الإيصال (اختيارية)"}
 async function order(){
   if(PAUSED())return toast(pauseMsg());
@@ -611,7 +619,7 @@ async function order(){
   {const bad=cart.find(l=>l.q>maxFor(l.d));if(bad)return toast(limMsg(bad.d));if(totMax()&&count()>totMax())return toast(totMsg())}
   if(order.busy)return;order.busy=true;$("ob").disabled=true;$("ob").textContent="جارٍ إرسال الطلب…";
   try{
-    let blob=null;if(file){try{blob=await shrink(file)}catch(e){return toast("تعذّر قراءة الصورة، جرّب صورة أخرى")}}
+    let blob=null;if(file){try{blob=await shrinkAll($("rc").files)}catch(e){return toast("تعذّر قراءة الصورة، جرّب صورة أخرى")}}
     const snap=cart.map(l=>{const d=denom(l.d);return{n:d.brand.name+" "+d.label,q:l.q,p:d.price}});
     const pmo=payList().find(x=>x.name===pm),bm=BALM.find(b=>b.name===pm),items=cart.map(l=>({d:l.d,q:l.q})),mk=g=>rpc(PROMO?"create_order_promo":"create_order",Object.assign(PROMO?{p_promo:PROMO.code}:{},{p_items:items,p_contact:ct,p_pay:pmo&&pmo.local?CAT.pay[0].name:pm,p_txn:(bm?bm.code+"-"+tx+"-"+Date.now().toString(36).slice(-5):tx+"-U"+Date.now().toString(36).slice(-5))+(g?"-ID"+g:"")}));
     let r,gsent=true;
@@ -953,17 +961,17 @@ function walletBody(){
 <label>طريقة الدفع</label><div style="margin-top:6px">${P.map(p=>`<label class="pay"><input type="radio" name="wpm" value="${esc(p.name)}" onchange="wpn()" ${p.name===sel?"checked":""}>${payLogo(p.name)}${esc(p.name)}</label>`).join("")}</div>
 <div class="note" id="wnote"></div>
 <label for="w-tx" id="w-txl"></label><input id="w-tx" autocomplete="off" maxlength="30">
-<label for="w-rc">صورة الإيصال (مطلوبة)</label><input id="w-rc" type="file" accept="image/*" onchange="wrcPrev(this)"><div id="w-rcp" style="margin:-4px 0 12px"></div>
+<label for="w-rc">صورة الإيصال (مطلوبة)</label><input id="w-rc" type="file" accept="image/*" multiple onchange="wrcPrev(this)"><p class="mut" style="margin:-4px 0 10px">يمكنك اختيار حتى 3 صور معاً</p><div id="w-rcp" style="margin:-4px 0 12px"></div>
 <button class="btn" id="w-ob" onclick="wTopup()">إرسال طلب الشحن</button>
 <p class="mut" style="margin-top:8px">بعد التحقق من الدفع يُضاف المبلغ إلى محفظتك. الرصيد لا يُسحب نقداً.</p></div>${tp}${tx}
 <button class="btn alt" style="margin-top:12px" onclick="wLogout()">تسجيل الخروج</button>`}
-function wrcPrev(inp){const f=inp.files&&inp.files[0],o=$("w-rcp");if(!o)return;if(!f){o.innerHTML="";return}o.innerHTML='<img alt="" style="max-width:100%;max-height:180px;border-radius:10px;border:1px solid var(--ln)">';const u=URL.createObjectURL(f);o.firstChild.onload=()=>URL.revokeObjectURL(u);o.firstChild.src=u}
+function wrcPrev(inp){const o=$("w-rcp");if(o)showRc(inp,o)}
 function wpn(){
   const v=(document.querySelector('input[name="wpm"]:checked')||{}).value,p=payList().find(x=>x.name===v),n=$("wnote");
   if(!p||!n)return;lsSet("wpm",p.name);
   const a=parseInt(ar2en(($("w-amt")||{value:""}).value).replace(/\D/g,""),10)||0,b=isBal(p.name);
   n.innerHTML=(a>0?`حوّل <b>${fmt(payAmt(a,p.name))}</b> ${b?"رصيداً ":""}إلى `:"اكتب المبلغ أولاً ثم حوّل إلى ")+(b?`رقم <b>${esc(BAL_NET(p.name))}</b>`:`<b>${esc(p.name)}</b>`)+`:<div class="code" style="margin:8px 0">${esc(p.number)}</div>${copyBtn(p.number)}`+(a>0?`<p style="margin-top:8px">سيُضاف <b>${fmt(a)}</b> إلى محفظتك${b?" (الشحن بالرصيد سعره أعلى من العادي)":""}.</p>`:"");
-  $("w-txl").textContent=b?"الرقم الذي أرسلت منه الرصيد":"رقم الحساب المصرفي أو رقم الهاتف الذي أرسلت المبلغ منه";
+  $("w-txl").textContent=b?"الرقم الذي أرسلت منه الرصيد":"الرقم الذي حوّلت منه";
   const tx=$("w-tx");tx.placeholder=b?"07xxxxxxxxx":"رقم الحساب أو الهاتف الذي حوّلت منه";tx.inputMode=b?"numeric":"text"}
 async function wTopup(){
   if(wTopup.busy)return;
@@ -977,7 +985,7 @@ async function wTopup(){
   if(!confirm("طلب شحن بمبلغ "+fmt(amt)+" عبر "+pm+"؟\nتأكد أنك حوّلت "+fmt(payAmt(amt,pm))+" فعلاً."))return;
   wTopup.busy=true;{const b=$("w-ob");b.disabled=true;b.textContent="جارٍ الإرسال…"}
   try{
-    let blob;try{blob=await shrink(file)}catch(e){return toast("تعذّر قراءة الصورة، جرّب صورة أخرى")}
+    let blob;try{blob=await shrinkAll($("w-rc").files)}catch(e){return toast("تعذّر قراءة الصورة، جرّب صورة أخرى")}
     const pmo=payList().find(x=>x.name===pm),bm=BALM.find(x=>x.name===pm),sfx=Date.now().toString(36).slice(-5);
     const r=await rpc("wallet_topup_request",{p_amount:amt,p_pay:pmo&&pmo.local?CAT.pay[0].name:pm,p_txn:bm?bm.code+"-"+tx+"-"+sfx:tx+"-U"+sfx},false,true);
     let up=false;for(let i=0;i<3&&!up;i++){try{await upRcpt(r.id,blob);up=true}catch(e){await new Promise(z=>setTimeout(z,800*(i+1)))}}
